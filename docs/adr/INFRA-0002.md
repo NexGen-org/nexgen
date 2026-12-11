@@ -17,3 +17,6 @@ Public APIのみ、Private Bindingのみ。
 
 ## Related
 [INFRA-0001](INFRA-0001.md) / [Networking](../infrastructure/networking.md) / [ADR-0019](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/adr/0019-adapter-based-resource-access.md)
+
+## Scope clarification (2026-12-11)
+独立ドメインへの外部HTTPSを基本経路とする。Service Bindingsは同一基盤にあり双方が明示的に許可・設定できる場合のみの任意の最適化。ドメインのCloudflare利用は必須ではない。内部接続の検証は利用可能なテスト環境で行い、外部HTTPS相互運用を必須のPoC検証とする。

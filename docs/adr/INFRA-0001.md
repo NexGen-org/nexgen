@@ -17,3 +17,6 @@ Cloudflare Workersを初期実行基盤とし、Engine Worker、独立したEC�
 
 ## Related
 [Infrastructure Architecture](../infrastructure/architecture.md) / [ADR-0018](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/adr/0018-deployment-independent.md)
+
+## Scope clarification (2026-12-11)
+[INFRA-0001の補足](../infrastructure/scope.md)に従い、EC・不動産Domain Workerは独立した検証サービスの例でありNexGenの管理対象・必須デプロイではない。NexGenの初期デプロイはEngineとWeb Clientに限定する。ドメインの基盤・DBは指定しない。Modular Edgeの採用判断は維持する。

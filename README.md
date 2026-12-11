@@ -10,10 +10,9 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 
 ## 構成
 - `apps/engine-worker`: Engineの実行境界
-- `apps/domain-worker`: Domain Interfaceの実行境界
 - `apps/web-client`: Web Renderer
 - `packages/`: 論理責務別の実装
-- `examples/`, `tests/`, `benchmarks/`: PoC検証
+- `examples/`, `tests/`, `benchmarks/`: 契約例・テスト・PoC検証（独立したドメインサービスの運用は対象外）
 
 ## 開発
 Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期構成にはアプリ実行・デプロイ設定は含まれない。
@@ -23,3 +22,6 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 ## インフラ設計
 - [Infrastructure Architecture](docs/infrastructure/architecture.md)
 - [Infrastructure ADRs](docs/adr/README.md)
+
+## 管理範囲
+NexGenはEngine、Client、共通契約、Adapter、開発支援を提供する。各ドメインのAPI、業務ロジック、認可、DB、ホスティングはドメイン運営者の責務であり、このリファレンス実装の管理対象外。検証用ドメインも独立したリポジトリ・デプロイとして扱う。Cloudflare Service Bindingsは双方の運営者が明示的に設定できる場合の任意の最適化で、外部HTTPSを基本とする。
