@@ -19,3 +19,7 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期構成にはアプリ実行・デプロイ設定は含まれない。
 
 旧PoC: [data-transform](https://github.com/NexGen-org/nexgen-worker-data-transform)、[markup-generator](https://github.com/NexGen-org/nexgen-worker-markup-generator)。
+
+## インフラ設計
+- [Infrastructure Architecture](docs/infrastructure/architecture.md)
+- [Infrastructure ADRs](docs/adr/README.md)
