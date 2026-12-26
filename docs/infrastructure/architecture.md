@@ -1,6 +1,6 @@
 # Infrastructure Architecture — Reference PoC
 
-Status: Modular Edge and Hybrid Connectivity accepted; detailed infrastructure draft.
+Status: Modular Edge, Hybrid Connectivity and Purpose Based Storage accepted; detailed infrastructure draft.
 
 ```mermaid
 flowchart TD
@@ -28,7 +28,7 @@ Only Engine and Web Client are initial NexGen deployables. Domain APIs, data, au
 HTTPS is the default for domain integration. Optional Service Bindings may be used when both operators explicitly configure and authorize them. No Cloudflare dependency for domains. See [networking](networking.md).
 
 ## Storage
-Engine may use public/derived cache (KV candidate); no baseline D1 or domain DB binding. Additional Engine persistence requires a demonstrated use case. Storage selection and TTL remain pending INFRA-0003.
+Purpose Based Storage is accepted. Workers KV is the initial candidate for public/derived cache; request-local Execution State avoids mandatory persistent sessions. Durable Objects, D1 and R2 are candidates only for demonstrated Engine-owned requirements. Domain databases are outside scope. Concrete TTLs, keys and bindings remain pending. See [Storage & Cache Strategy](storage.md).
 
 ## Pending
 Routing, endpoint authorization, cache bindings, environments, secrets, CI/CD and IaC, observability, budget, rollback and recovery. No cloud resources provisioned. Action isolation deferred to mock-action phase.
@@ -40,4 +40,5 @@ Validate destinations and responses; default deny; never log secrets. Legacy cod
 - [Scope](scope.md)
 - [INFRA-0001](../adr/INFRA-0001.md)
 - [INFRA-0002](../adr/INFRA-0002.md)
+- [INFRA-0003](../adr/INFRA-0003.md)
 - [ADR-0018](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/adr/0018-deployment-independent.md)
