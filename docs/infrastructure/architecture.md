@@ -24,6 +24,9 @@ flowchart TD
 ## Boundaries
 Only Engine and Web Client are initial NexGen deployables. Domain APIs, data, authorization, business logic, databases and hosting belong to independent domain operators and are outside project infrastructure. Sample domains are separate repositories/deployments; names are proposed, not existing resources. NexGen accesses domains only via validated adapters/contracts. Browser never receives LLM credentials. Read-only public mock data first; actions are mock-only in a later phase.
 
+## Greenfield deployment
+The legacy deployment is planned for retirement; the v0.1 reference implementation is a new deployment, not an in-place migration. Do not reuse legacy Workers, KV namespaces, credentials, deployment settings or persisted PageContext. Use newly configured Engine/Client resources and synthetic or public test fixtures. Retain the legacy source repositories for history/comparison only. Before retiring legacy resources, verify ownership, dependencies, routes, required data retention and credential revocation; never delete independent Domain infrastructure or unrelated shared resources. The current status of the legacy deployment and the exact retirement inventory remain unverified. See [Roadmap](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/roadmap.md).
+
 ## Network
 HTTPS is the default for domain integration. Optional Service Bindings may be used when both operators explicitly configure and authorize them. No Cloudflare dependency for domains. See [networking](networking.md).
 
@@ -49,7 +52,7 @@ Adaptive Cost Control is accepted. Apply bounded execution, cost-aware safe reus
 Cross-cutting review with the common specification; routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, concrete workflows and IaC configuration, concrete telemetry configuration, numerical budgets and limits, recovery targets and runbooks. No cloud resources provisioned. Action isolation deferred to mock-action phase.
 
 ## Security
-Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and Infrastructure controls respect independent Domain authorization. AI proposals do not grant execution authority. Runtime secrets are scoped and kept out of Client assets, AI inputs, caches and logs. Logical module separation is not physical isolation. See [Security & Secrets](security.md). Legacy code contains API-key logging; remove and rotate potentially exposed credentials before reuse. No legacy deployment changes here.
+Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and Infrastructure controls respect independent Domain authorization. AI proposals do not grant execution authority. Runtime secrets are scoped and kept out of Client assets, AI inputs, caches and logs. Logical module separation is not physical isolation. See [Security & Secrets](security.md). Legacy code contains API-key logging. Do not reuse legacy credentials; investigate possible exposure and revoke affected legacy credentials as part of retirement. No legacy deployment changes here.
 
 ## References
 - [Scope](scope.md)
