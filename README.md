@@ -21,6 +21,10 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 
 旧PoC: [data-transform](https://github.com/NexGen-org/nexgen-worker-data-transform)、[markup-generator](https://github.com/NexGen-org/nexgen-worker-markup-generator)。
 
+## 実装計画
+- [Minimum PoC — Intent-Driven Rendering](docs/poc/plan.md)
+- [Architecture review / 改善事項](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-architecture-review.md)
+
 ## インフラ設計
 - [Infrastructure Architecture](docs/infrastructure/architecture.md)
 - [Storage & Cache Strategy](docs/infrastructure/storage.md)

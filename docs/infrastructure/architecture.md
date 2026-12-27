@@ -1,6 +1,6 @@
 # Infrastructure Architecture — Reference PoC
 
-Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage, Layered Trust Architecture, Hybrid Environment, Progressive IaC, Hybrid Observability, Progressive Resilience and Adaptive Cost Control accepted. All nine initial infrastructure ADRs are accepted; cross-cutting review and detailed infrastructure design remain pending.
+Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage, Layered Trust Architecture, Hybrid Environment, Progressive IaC, Hybrid Observability, Progressive Resilience and Adaptive Cost Control accepted. All nine initial infrastructure ADRs are accepted; cross-cutting review is recorded; remediation, detailed infrastructure design and runtime validation remain pending.
 
 ```mermaid
 flowchart TD
@@ -48,8 +48,11 @@ Progressive Resilience is accepted. Use risk-based, bounded recovery, safe degra
 ## Cost Management
 Adaptive Cost Control is accepted. Apply bounded execution, cost-aware safe reuse and deterministic limits, and measure usage by environment and processing stage. Introduce more advanced budget enforcement and model selection only when needed. Domain internal costs are outside scope; actual provider bills are not guaranteed by application limits. See [Cost Management](cost.md).
 
+## Minimum PoC
+The [Minimum PoC plan](../poc/plan.md) limits the initial implementation to Local then Staging, public read-only mock resources, configured external domains, REST, a fixed A2UI profile and bounded AI execution. First prove an uncached end-to-end path; add Context/Plan caching for measurement, and introduce other optimizations only when justified. No production deployment or real actions in this phase. See [Architecture review](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-architecture-review.md).
+
 ## Pending
-Cross-cutting review with the common specification; routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, concrete workflows and IaC configuration, concrete telemetry configuration, numerical budgets and limits, recovery targets and runbooks. No cloud resources provisioned. Action isolation deferred to mock-action phase.
+Review remediation and detailed contracts; routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, concrete workflows and IaC configuration, concrete telemetry configuration, numerical budgets and limits, recovery targets and runbooks. No cloud resources provisioned. Action isolation deferred to mock-action phase.
 
 ## Security
 Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and Infrastructure controls respect independent Domain authorization. AI proposals do not grant execution authority. Runtime secrets are scoped and kept out of Client assets, AI inputs, caches and logs. Logical module separation is not physical isolation. See [Security & Secrets](security.md). Legacy code contains API-key logging. Do not reuse legacy credentials; investigate possible exposure and revoke affected legacy credentials as part of retirement. No legacy deployment changes here.
