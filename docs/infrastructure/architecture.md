@@ -1,6 +1,6 @@
 # Infrastructure Architecture — Reference PoC
 
-Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage and Layered Trust Architecture accepted; detailed infrastructure draft.
+Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage, Layered Trust Architecture and Hybrid Environment accepted; detailed infrastructure draft.
 
 ```mermaid
 flowchart TD
@@ -30,8 +30,11 @@ HTTPS is the default for domain integration. Optional Service Bindings may be us
 ## Storage
 Purpose Based Storage is accepted. Workers KV is the initial candidate for public/derived cache; request-local Execution State avoids mandatory persistent sessions. Durable Objects, D1 and R2 are candidates only for demonstrated Engine-owned requirements. Domain databases are outside scope. Concrete TTLs, keys and bindings remain pending. See [Storage & Cache Strategy](storage.md).
 
+## Environments
+Hybrid Environment is accepted. Local and Staging are initial environments; Production is added at release. Preview and Evaluation are temporary and optional; evaluation can run as a CI job. Configuration, credentials, cache and permissions are isolated by environment. Domain environments remain independent. See [Environment Management](environments.md).
+
 ## Pending
-Routing, concrete endpoint authorization, cache bindings, environments, secret bindings, CI/CD and IaC, observability, budget, rollback and recovery. No cloud resources provisioned. Action isolation deferred to mock-action phase.
+Routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, CI/CD and IaC, observability, budget, rollback and recovery. No cloud resources provisioned. Action isolation deferred to mock-action phase.
 
 ## Security
 Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and Infrastructure controls respect independent Domain authorization. AI proposals do not grant execution authority. Runtime secrets are scoped and kept out of Client assets, AI inputs, caches and logs. Logical module separation is not physical isolation. See [Security & Secrets](security.md). Legacy code contains API-key logging; remove and rotate potentially exposed credentials before reuse. No legacy deployment changes here.
@@ -42,4 +45,5 @@ Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and 
 - [INFRA-0002](../adr/INFRA-0002.md)
 - [INFRA-0003](../adr/INFRA-0003.md)
 - [INFRA-0004](../adr/INFRA-0004.md)
+- [INFRA-0005](../adr/INFRA-0005.md)
 - [ADR-0018](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/adr/0018-deployment-independent.md)

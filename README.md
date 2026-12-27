@@ -23,6 +23,7 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 - [Infrastructure Architecture](docs/infrastructure/architecture.md)
 - [Storage & Cache Strategy](docs/infrastructure/storage.md)
 - [Security & Secrets](docs/infrastructure/security.md)
+- [Environment Management](docs/infrastructure/environments.md)
 - [Infrastructure ADRs](docs/adr/README.md)
 
 ## 管理範囲
