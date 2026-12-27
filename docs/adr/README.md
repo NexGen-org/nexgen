@@ -8,5 +8,6 @@
 - [INFRA-0004: Layered Trust Architecture](INFRA-0004.md) — Accepted
 - [INFRA-0005: Hybrid Environment](INFRA-0005.md) — Accepted
 - [INFRA-0006: Progressive IaC](INFRA-0006.md) — Accepted
+- [INFRA-0007: Hybrid Observability](INFRA-0007.md) — Accepted
 
 - [管理範囲の補足（INFRA-0001/0002）](../infrastructure/scope.md)

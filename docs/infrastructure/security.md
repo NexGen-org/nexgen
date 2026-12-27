@@ -41,7 +41,7 @@ flowchart TD
 - 外部HTTPSと明示的に許可されたService Bindingを利用する。送信先、資格情報の境界、リダイレクト、タイムアウト等は[Networking](networking.md)に従う。外部発見は安全性の検証前には有効化しない。
 - 共有キャッシュや過去のPlanを認可の根拠にしない。[Storage & Cache](storage.md)に従う。
 - 認可・必要な検証ができない場合は実行を拒否する。重大操作の承認・期限・内容・最終認可をCommit時に再検証する。実取引はPoC対象外。
-- ログは監査に必要な識別子、判定、結果等に限定し、Secrets・認証ヘッダ・不要な個人情報・入力本文を記録しない。ログの保護、保存期間、アクセス権限は後続のObservability設計で具体化する。
+- ログは監査に必要な識別子、判定、結果等に限定し、Secrets・認証ヘッダ・不要な個人情報・入力本文を記録しない。[Observability](observability.md)の収集・監査分離方針に従い、ログの保護、保存期間、アクセス権限は詳細設計で具体化する。
 
 ## Secrets management
 初期Cloudflare Workers実装では、サーバー側の固定資格情報にWorkers Secrets bindingを第一候補とする。共通仕様はSecrets製品に依存しない。
