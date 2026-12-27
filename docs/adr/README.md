@@ -10,5 +10,8 @@
 - [INFRA-0006: Progressive IaC](INFRA-0006.md) — Accepted
 - [INFRA-0007: Hybrid Observability](INFRA-0007.md) — Accepted
 - [INFRA-0008: Progressive Resilience](INFRA-0008.md) — Accepted
+- [INFRA-0009: Adaptive Cost Control](INFRA-0009.md) — Accepted
+
+基本設計の9件のADRを採用済み。詳細設計・実装・横断レビューは未完了。
 
 - [管理範囲の補足（INFRA-0001/0002）](../infrastructure/scope.md)

@@ -27,6 +27,7 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 - [IaC / CI/CD](docs/infrastructure/delivery.md)
 - [Observability](docs/infrastructure/observability.md)
 - [Availability & Recovery](docs/infrastructure/recovery.md)
+- [Cost Management](docs/infrastructure/cost.md)
 - [Infrastructure ADRs](docs/adr/README.md)
 
 ## 管理範囲
