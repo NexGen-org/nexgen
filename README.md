@@ -26,6 +26,7 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 - [Environment Management](docs/infrastructure/environments.md)
 - [IaC / CI/CD](docs/infrastructure/delivery.md)
 - [Observability](docs/infrastructure/observability.md)
+- [Availability & Recovery](docs/infrastructure/recovery.md)
 - [Infrastructure ADRs](docs/adr/README.md)
 
 ## 管理範囲

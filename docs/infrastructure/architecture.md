@@ -1,6 +1,6 @@
 # Infrastructure Architecture — Reference PoC
 
-Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage, Layered Trust Architecture, Hybrid Environment, Progressive IaC and Hybrid Observability accepted; detailed infrastructure draft.
+Status: Modular Edge, Hybrid Connectivity, Purpose Based Storage, Layered Trust Architecture, Hybrid Environment, Progressive IaC, Hybrid Observability and Progressive Resilience accepted; detailed infrastructure draft.
 
 ```mermaid
 flowchart TD
@@ -39,8 +39,11 @@ Progressive IaC is accepted. Versioned Wrangler configuration, pnpm and GitHub A
 ## Observability
 Hybrid Observability is accepted. Native platform monitoring and portable application instrumentation cover logs, metrics and traces; an external backend can be added as needed. Measure individual Engine stages and Client rendering while keeping Domain internal monitoring outside scope. See [Observability](observability.md).
 
+## Availability & Recovery
+Progressive Resilience is accepted. Use risk-based, bounded recovery, safe degradation and fail-closed authorization, with additional redundancy only when justified. Recover Engine/Client from versioned configuration and verified artifacts; rebuild eligible cache and define recovery requirements before adding durable Engine state. Domain recovery is independent. See [Availability & Recovery](recovery.md).
+
 ## Pending
-Routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, concrete workflows and IaC configuration, concrete telemetry configuration, budget, rollback and recovery. No cloud resources provisioned. Action isolation deferred to mock-action phase.
+Routing, concrete endpoint authorization, cache bindings, physical environment configuration, secret bindings, concrete workflows and IaC configuration, concrete telemetry configuration, budget, recovery targets and runbooks. No cloud resources provisioned. Action isolation deferred to mock-action phase.
 
 ## Security
 Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and Infrastructure controls respect independent Domain authorization. AI proposals do not grant execution authority. Runtime secrets are scoped and kept out of Client assets, AI inputs, caches and logs. Logical module separation is not physical isolation. See [Security & Secrets](security.md). Legacy code contains API-key logging; remove and rotate potentially exposed credentials before reuse. No legacy deployment changes here.
@@ -54,4 +57,5 @@ Layered Trust Architecture is accepted. Client, Engine, AI, Adapter, Action and 
 - [INFRA-0005](../adr/INFRA-0005.md)
 - [INFRA-0006](../adr/INFRA-0006.md)
 - [INFRA-0007](../adr/INFRA-0007.md)
+- [INFRA-0008](../adr/INFRA-0008.md)
 - [ADR-0018](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/adr/0018-deployment-independent.md)
