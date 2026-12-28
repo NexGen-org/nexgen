@@ -11,3 +11,5 @@ M1/M2: [Resource / Semantics fixture](https://github.com/NexGen-org/nexgen-speci
 M1/M2: [Intent fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent/fixtures)を仕様コミット固定で利用。構造・意味・固定自然言語期待値・Revision更新と実モデルの意味完全性、安全な状態/認可、Plan/Result/UIを別個に検証する。実AI評価は未実施。
 
 M1/M2: [Plan/Result fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan/fixtures)を仕様コミット固定で利用。候補拒否とI/O禁止、現行認可・Context/予算、独立Result検証、ページ継続、不正UI伝播の拒否を実行試験する。M3の再利用境界fixtureは実際のcache hit/失効・再検証とは区別する。
+
+M1/M2: [Presentation fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation/fixtures)を仕様コミット固定で利用する。意味保持・拒否・fallback・exact formattingのoffline testと、固定A2UI wire/Catalog/Renderer、ブラウザアクセシビリティ、状態/イベント、独立2 Domainの実行試験を区別する。後者は未実装。

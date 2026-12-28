@@ -13,3 +13,5 @@ EC/不動産の共通Resource/Query/Get例は[仕様側fixture](https://github.c
 EC/不動産のIntent宣言・候補・解決結果・更新例は[仕様側Intent fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent/fixtures)が正本。実Domain、LLMや永続セッションは未構築。
 
 EC/不動産・compare・continuationの[Plan/Result fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan/fixtures)が正本。実行環境・AI・Cacheは未構築。
+
+[Presentation fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation/fixtures)はEC/不動産の検証済みResultからlist/detail/compare、空結果・ページ継続を派生。実RendererやA2UI wire適合性を示すものではない。
