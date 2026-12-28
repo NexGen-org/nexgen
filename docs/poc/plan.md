@@ -1,6 +1,6 @@
 # Minimum PoC — Intent-Driven Rendering
 
-Status: Planning baseline; contracts, implementation, deployment and measurements pending.
+Status: Planning baseline updated after independent review (2026-12-28 JST); contracts, implementation, deployment and measurements pending.
 
 ## 目的
 独立ドメインがResourceと意味を提供し、EngineがIntentを解決して読み取りを計画・検証・実行し、管理されたWeb Clientが同一Resourceを複数のUIで表現できることを実証する。業務領域固有の固定ページをCoreに実装しない。A2UIは初期Presentation Adapterであり共通契約ではない。
@@ -31,25 +31,28 @@ flowchart TD
  D[Configured Domain Context] --> P[Hybrid Planner]
  I --> P
  P --> V[Plan Validator]
+ I --> V
  V --> R[Read-only Resource Executor]
  R --> X[Independent REST domain]
  X --> R
- R --> B[Presentation Builder]
+ R --> Q[Result Validator]
+ I --> Q
+ Q --> B[Presentation Builder]
  I --> B
  B --> A[A2UI Adapter]
  A --> U
 ```
 
-Plannerは許可済みResource ID・意味メタデータに基づく読み取り操作を提案するのみ。任意URLを決定せず、直接実行・権限付与もしない。既知のDefault Intent・構造化操作は可能な限り決定的処理を選ぶ。最初の縦切りはFake Plannerで決定的に検証できるが、PoC完了までに実モデルによる対応可能な自然言語Intentも検証する。業務データは検証済みResourceから取得し、AIに捏造させない。表示目的はExecution Planの操作と分離し、検証済み結果から表現する。
+Plannerは許可済みResource ID・意味メタデータに基づく読み取り操作を提案するのみ。任意URLを決定せず、直接実行・権限付与もしない。既知のDefault Intent・構造化操作は可能な限り決定的処理を選ぶ。最初の縦切りはFake Plannerで決定的に検証できるが、PoC完了までに実モデルによる対応可能な自然言語Intentも検証する。業務データは検証済みResourceから取得し、AIに捏造させない。Intentの必須制約と選好を区別し、Plan Validatorで必須条件の欠落・変更を拒否し、Result Validatorで取得結果の意味適合性を確認する。検証不能なら明示エラー、適合結果0件は正常。ValidatorはEngine内の論理責務であり別サービス化しない。表示目的はExecution Planの操作と分離し、検証済み結果から表現する。
 
 ## マイルストーン
 
 | Stage | 内容 | 完了証拠 |
 | --- | --- | --- |
-| M0 契約設計 | Manifest/Registryの信頼境界、Resource/Semantics、Intent、Execution Plan、Presentation IR、最低限のEvent/Error・互換プロファイル | 版管理Schema・fixture・拒否ケース・上限。REV-001/005〜009/010の該当P0事項を解決。 |
+| M0 契約設計 | Manifest/Registryの信頼境界・未信頼入力制限、Resource/Semantics、Intent必須制約、Execution Planと結果の検証、再利用条件、Presentation IR、最低限のEvent/Error・互換プロファイル | 版管理Schema・正常/拒否fixture・上限。REV-001/002/005〜009/010の該当P0事項を解決（IR-001/002/003）。 |
 | M1 Local縦切り | 1モックDomain、Default/Search/Detail/Compare、Validator、Fake Planner、A2UI Adapter/Web Client | 読み取りE2Eが再現可能。状態変更なし、既知操作ではLLM不要。 |
-| M2 AI・相互運用 | 制限付き実モデル呼び出し、2つ目の独立Domain、固定Catalog/Profile、契約試験 | 両Domainの自然言語Intent、同一Resourceの一覧・詳細・比較、2ドメイン目をCore変更なく接続。 |
-| M3 Staging・計測 | 新規Engine/Client環境、アクセス・費用制限、構造化処理時間、公開Context/Plan Cache、異常系と性能比較 | HTTPS相互運用、安全で制限付きの障害処理、再現可能な評価結果、Cache有無の比較。公開前に有料推論のアクセス制御・隔離・上限・新規資格情報を確認。 |
+| M2 AI・相互運用 | 制限付き実モデル呼び出し、2つ目の独立Domain、固定Catalog/Profile、契約試験 | 両Domainの自然言語Intent、同一Resourceの一覧・詳細・比較、2ドメイン目をCoreの業務固有変更なく接続し、Adapter/宣言的設定の変更範囲と追加工数を記録（IR-004）。 |
+| M3 Staging・計測 | 新規Engine/Client環境、アクセス・費用制限、構造化処理時間、公開かつ再利用許可済みContext/Plan Cache、失効・条件変更等の異常系と固定テンプレート＋RESTを含む性能・品質比較 | HTTPS相互運用、安全で制限付きの障害処理、再現可能な評価結果、Cache有無の比較。公開前に有料推論のアクセス制御・隔離・上限・新規資格情報を確認。 |
 | M4 後続最適化 | Resource/Presentation Cache、追加互換性、ストリーミング・差分・SEO | 別スコープ。実測で必要性を確認し鮮度・障害試験を行う。初期縦切りの必須条件ではない。 |
 | M5 模擬Action | Action Gateway/Adapter、Identity/認可、Prepare/Commit/状態照会、Trusted UI、必要な耐久状態・監査 | REV-003等P2契約と重複/結果不明Commit試験。実決済・事前委譲なし。 |
 
@@ -59,13 +62,17 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 - [ ] 契約：独立2ドメインのHTTPS相互運用・検証済み契約例。2ドメイン目は設定/Adapterのマッピングで接続し、Coreに業務領域固有ロジックを追加しない。
 - [ ] Intent：Defaultと既知の構造化操作は可能な限り決定的に処理。自然言語は固定評価データの期待Intent・必須条件で評価。未対応Intentを明示拒否する。
 - [ ] Plan/実行：許可外操作、無効filter、未知Resource、任意endpoint、過大上限、Domain不一致、すべての状態変更要求を実行前に拒否する。
+- [ ] 意味検証（IR-001）：解決済みIntentの必須制約と選好を区別し、必須制約が欠落/変更されたPlan、価格上限や通貨・単位を満たさない取得結果を拒否する。検証不能は明示エラー、適合結果0件は正常。自然言語のIntent解決自体も期待Intentのfixtureで評価する。
 - [ ] Data/UI：同じResource集合から一覧・詳細・比較が派生し、価格、単位、識別子、必須制約を維持する。データの捏造なし。固定A2UI Catalogに適合し、不正UIは拒否または安全な代替表現とする。
 - [ ] 状態・操作：既知のローカル操作にAIを不要とし、古い・未知イベント、不正データ、非互換バージョンを拒否または安全に再同期する。
 - [ ] セキュリティ：公開合成/モックデータ限定、実Action資格情報なし、設定済みorigin・リダイレクト・応答量制限、秘密情報や不要入力のログ/AIへの流出なし。Stagingの推論アクセス制御・濫用/費用制限の検証記録。
+- [ ] Domain入力（IR-002）：許可済みDomainのManifest/Context/Schemaも未信頼として扱い、任意の外部Schema参照、巨大・異常な定義、未許可操作を拒否。サイズ・ネスト・参照・検証時間の上限を定め、文書内容が権限を付与しないことを試験する。
 - [ ] 復旧：タイムアウト/依存エラー、不正応答、AI障害、不正Planを制限付きで回復または明示エラーとする。危険な再試行なし。Cache有効時に鮮度/認可/互換性が安全に確認できないデータは再利用しない。
+- [ ] Cache（IR-003、M3導入時）：公開範囲と再利用許可を区別。Domainの鮮度・再利用条件を確認できなければ再利用しない。具体値依存Planとパラメータ化Planを区別し、Intent/Context/Schema/Policy等の依存関係とパラメータを検証。再利用条件・公開範囲・版変更、失効時の安全な拒否・再取得を試験する。
 - [ ] 再現性：固定依存バージョン、lockfile、設定、単体・契約・E2E、モデル評価条件と結果を記録。
 - [ ] 可観測性：各段階の処理時間、AI回数・トークン、成功/失敗、Cache挙動、推定費用を機密データなしで計測。事業者利用量との照合方法を記録。
-- [ ] 性能比較：安全に再現可能な隔離旧HTML方式、A2UI直接生成、Hybrid Planner＋A2UI、Cache併用を同じデータ・表示品質・負荷条件で比較。冷/温・失敗、TTFB、初回有用表示、描画完了、CPU、トークン/回数、費用、意味妥当性を記録。比較不能な方式は理由を記録し、旧環境・資格情報の再利用や安全でない生成HTMLの公開を行わない。
+- [ ] 性能比較（IR-004）：固定テンプレート＋REST、安全に再現可能な隔離旧HTML方式、A2UI直接生成、Hybrid Planner＋A2UI、Cache併用を同じデータ・表示品質・負荷条件で比較。冷/温・失敗、TTFB、初回有用表示、描画完了、CPU、トークン/回数、費用、意味妥当性を記録。比較不能な方式は理由を記録し、旧環境・資格情報の再利用や安全でない生成HTMLの公開を行わない。
+- [ ] 拡張性（IR-004）：2ドメイン目の追加工数とCore/Adapter/宣言的設定の変更範囲、異なるIntentへの対応範囲を固定テンプレート＋RESTとも比較する。速度・費用・柔軟性・開発/保守工数・意味品質のトレードオフを評価し、従来型Webより常に高速であることを合格条件としない。
 
 現時点ですべて未検証。ロードマップ記載のキャッシュ済み1秒以内、未キャッシュ初回有用表示3秒以内は暫定目標であり保証値ではない。評価データ数、Intent成功率の閾値、負荷条件、評価環境、予算・SLOは計測前に合意・記録し、未達も評価結果に残す。
 
@@ -73,6 +80,7 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 Domain Manifest/Registry・Resource Contract（信頼起点・読み取り操作）から開始し、続いてIntent/Plan、Presentation/Event/Error Profileを定義する。正式Schema・互換性契約は[仕様リポジトリ](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1)に置く。本書は既存ADRを置き換えない。
 
 ## 参照
+- [独立レビュー（採用済み）](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-independent-review-2026-12-28.md)
 - [横断レビュー](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-architecture-review.md)
 - [Roadmap](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/roadmap.md)
 - [Infrastructure Architecture](../infrastructure/architecture.md)
