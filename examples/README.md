@@ -9,3 +9,5 @@
 - [Local Registry設定例](domain-registry.local.example.json)（合成Domain、実接続・資格情報なし）。正式Schema・fixtureは[仕様](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を参照。
 
 EC/不動産の共通Resource/Query/Get例は[仕様側fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource/fixtures)が正本。Domain運営・サービス実装は独立（本repoへDomain DB/実サービスは追加しない）。
+
+EC/不動産のIntent宣言・候補・解決結果・更新例は[仕様側Intent fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent/fixtures)が正本。実Domain、LLMや永続セッションは未構築。
