@@ -7,3 +7,5 @@
 独立したサンプルドメインのサービス実装・デプロイ・DBは別リポジトリで管理する。このディレクトリには契約例やテスト用フィクスチャのみを置く。候補: `nexgen-example-commerce`, `nexgen-example-real-estate`（未作成）。
 
 - [Local Registry設定例](domain-registry.local.example.json)（合成Domain、実接続・資格情報なし）。正式Schema・fixtureは[仕様](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を参照。
+
+EC/不動産の共通Resource/Query/Get例は[仕様側fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource/fixtures)が正本。Domain運営・サービス実装は独立（本repoへDomain DB/実サービスは追加しない）。
