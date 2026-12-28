@@ -77,7 +77,7 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 現時点ですべて未検証。ロードマップ記載のキャッシュ済み1秒以内、未キャッシュ初回有用表示3秒以内は暫定目標であり保証値ではない。評価データ数、Intent成功率の閾値、負荷条件、評価環境、予算・SLOは計測前に合意・記録し、未達も評価結果に残す。
 
 ## 次の詳細設計
-[Domain Manifest/Registry初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を採用済み（外枠Schema・fixture、実装は未完了）。[Registry/Resolver実装方針](domain-registry.md)を参照。[Resource Contract / Semantics初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource)採用済み（EC/不動産offline fixture確認、実装は未完了）。[Resource実装方針](resource-contract.md)を参照。次はIntent/Plan、続いてPresentation/Event/Error Profileを定義する。正式Schema・互換性契約は[仕様リポジトリ](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1)に置く。本書は既存ADRを置き換えない。
+[Domain Manifest/Registry初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を採用済み（外枠Schema・fixture、実装は未完了）。[Registry/Resolver実装方針](domain-registry.md)を参照。[Resource Contract / Semantics初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource)採用済み（EC/不動産offline fixture確認、実装は未完了）。[Resource実装方針](resource-contract.md)を参照。[Intent Contract / Intent Resolver初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent)採用済み（EC/不動産offline fixture、固定注釈・Revision更新確認、実AI・実装未検証）。[Intent Resolver実装方針](intent-resolver.md)を参照。次はExecution Plan / Validation、続いてPresentation/Event/Error Profileを定義する。正式Schema・互換性契約は[仕様リポジトリ](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1)に置く。本書は既存ADRを置き換えない。
 
 ## 参照
 - [独立レビュー（採用済み）](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-independent-review-2026-12-28.md)
