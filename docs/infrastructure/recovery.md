@@ -49,3 +49,6 @@ SLO、SLI、RTO、RPO、タイムアウト・再試行上限、復旧判断・�
 - [Storage & Cache Strategy](storage.md)
 - [IaC / CI/CD](delivery.md)
 - [Observability](observability.md)
+
+## M0 Execution recovery contract
+[Plan Policy](https://github.com/NexGen-org/nexgen-specification/blob/main/specification/v0.1/plan/policy.md)を参照。Policy Based Recoveryを維持し、初期読み取り経路ではfail fast、再試行/再計画0、部分結果を成功扱いしない。後続の安全な部分結果・再計画等は別契約と実測で判断。実装試験は未実施。
