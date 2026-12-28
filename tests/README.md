@@ -19,3 +19,6 @@ M1/M2/M3: [Event / Error / State fixture](https://github.com/NexGen-org/nexgen-s
 ## M0 review amendment
 M0 integrated offline fixture is in the specification repository, run alongside all six contract suites. M1/M2/M3 runtime acceptance gates are open.
 [Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).
+
+
+M0R-001〜005 closure: fixed golden, six per-contract validators, integration verify.py, review_regressions.py, typed_gate_probes.py; see [specification final disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-completion-2026-12-28.md). M1 builds actual endpoint/browser/E2E tests from same fixtures, not just copied expected output; M0R-006/007/008 gates remain open.
