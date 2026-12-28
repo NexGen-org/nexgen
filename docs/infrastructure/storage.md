@@ -9,17 +9,17 @@ Engineが所有するキャッシュ・実行状態のみを対象とする。Cl
 
 | Purpose | Default / candidate | Phase |
 | --- | --- | --- |
-| Domain Context Cache | Workers KV | Read-only PoC |
-| Resource Cache | Workers KV | Read-only PoC |
-| Execution Plan Cache | Workers KV | Read-only PoC |
-| Presentation Cache | Workers KV | Read-only PoC |
+| Domain Context Cache | Workers KV candidate | M3 (after uncached vertical slice) |
+| Resource Cache | Workers KV candidate | M4 (only if justified by measurements) |
+| Execution Plan Cache | Workers KV candidate | M3 (after uncached vertical slice) |
+| Presentation Cache | Workers KV candidate | M4 (only if justified by measurements) |
 | Transient Execution State | Request-local memory | Read-only PoC |
 | Durable, coordinated Engine state | Durable Objects candidate | Only if needed |
 | Structured Engine-owned data | D1 candidate | Only if needed |
 | Large Engine-owned objects | R2 candidate | Only if needed |
 | Domain database / storage | Domain operator's choice | Out of scope |
 
-KVは公開・再利用が許可されたデータに限定する。4層は論理的に独立させるが、物理KV namespaceを4つ用意することは必須ではない。読み取りPoCで永続的なEngineセッションやD1、Durable Objects、R2を必須にしない。Workerのプロセス間・リクエスト間のメモリ保持を前提にしない。
+導入順序・初期PoCの範囲は[最小PoC計画](../poc/plan.md)を正本とする。M0で再利用安全性の契約を定義し、M1/M2は非キャッシュ縦切りを優先する。M3でContext/Plan Cacheを検証し、Resource/Presentation CacheはM4の後続最適化で必要性を確認する。KVは公開・再利用が許可されたデータに限定する。公開範囲と再利用許可は別に扱い、Domainの鮮度・再利用条件が確認できない場合は再利用しない。4層は論理的に独立させるが、物理KV namespaceを4つ用意することは必須ではない。読み取りPoCで永続的なEngineセッションやD1、Durable Objects、R2を必須にしない。Workerのプロセス間・リクエスト間のメモリ保持を前提にしない。
 
 ## Cache layers
 
@@ -30,7 +30,7 @@ KVは公開・再利用が許可されたデータに限定する。4層は論�
 | Execution Plan | Validated reusable plan without user-specific data or capabilities | Normalized Intent, domain/context revision, planner/policy/model/tool versions |
 | Presentation | Reusable validated UI IR or protocol output without private data | Relevant resource/plan revisions, component catalog, client capabilities, presentation/protocol versions, locale where relevant |
 
-上記はキー設計の考慮事項であり、正式なキー形式ではない。TTLはデータ鮮度要件とドメインの許可に従って層別に定める。依存先の変更で互換性を失う派生キャッシュは無効化するか別バージョンのキーへ切り替える。安全に再利用できない場合はキャッシュを迂回する。古いContextやPlanを認可根拠として扱わない。
+上記はキー設計の考慮事項であり、正式なキー形式ではない。TTLはデータ鮮度要件とドメインの許可に従って層別に定める。依存先の変更で互換性を失う派生キャッシュは無効化するか別バージョンのキーへ切り替える。安全に再利用できない場合はキャッシュを迂回する。古いContextやPlanを認可根拠として扱わない。具体値に依存するPlanとパラメータ化したPlanを区別し、後者の具体値も利用前に検証する。Intent・Context・Schema・Policy等への依存と失効時の再検証を契約化し、公開範囲、再利用条件、版の変更時に安全に確認できないキャッシュを使用しない（IR-003 / REV-002）。
 
 ## Consistency and trust
 - Domainの認可は常に必須。Engine側のポリシー・認可・出力検証もキャッシュヒットで省略しない。
