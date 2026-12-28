@@ -12,6 +12,9 @@
 - [INFRA-0008: Progressive Resilience](INFRA-0008.md) — Accepted
 - [INFRA-0009: Adaptive Cost Control](INFRA-0009.md) — Accepted
 
-基本設計の9件のADRを採用済み。詳細設計・実装・横断レビューは未完了。
+基本設計の9件のADRを採用済み。横断レビュー・独立レビューは完了し、独立指摘は既存バックログに統合（2026-12-28 JST）。基本設計レビュー工程を終了し、M0詳細契約設計へ進む。改善事項の実装・検証は未完了。各ADRのDecisionは変更しない。
+
+- [横断レビュー・改善バックログ](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-architecture-review.md)
+- [最小PoC計画](../poc/plan.md)
 
 - [管理範囲の補足（INFRA-0001/0002）](../infrastructure/scope.md)
