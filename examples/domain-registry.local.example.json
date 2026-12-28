@@ -1,0 +1,33 @@
+{
+  "registryVersion": "0.1.0",
+  "revision": "registry-001",
+  "environment": "local",
+  "domains": [
+    {
+      "domainId": "shop.example.com",
+      "enabled": true,
+      "origin": "https://shop.example.com",
+      "manifestPath": "/.well-known/nexgen.json",
+      "allowedOrigins": [
+        "https://shop.example.com"
+      ],
+      "transport": "https",
+      "adapter": "rest",
+      "accessScope": "public-read-only",
+      "allowedOperations": [
+        {
+          "resourceId": "products",
+          "operation": "resource.query",
+          "method": "GET",
+          "path": "/nexgen/products"
+        },
+        {
+          "resourceId": "products",
+          "operation": "resource.get",
+          "method": "GET",
+          "path": "/nexgen/products/{id}"
+        }
+      ]
+    }
+  ]
+}
