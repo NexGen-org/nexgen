@@ -14,6 +14,7 @@ Engineが所有するキャッシュ・実行状態のみを対象とする。Cl
 | Execution Plan Cache | Workers KV candidate | M3 (after uncached vertical slice) |
 | Presentation Cache | Workers KV candidate | M4 (only if justified by measurements) |
 | Transient Execution State | Request-local memory | Read-only PoC |
+| Authoritative view verification state (not cache) | M1/M2 local synchronized short-lived memory; M3 coordinated atomic store if multi-instance (Durable Objects candidate) | Read-only PoC, see [Event / Error / State](../poc/event-state.md) |
 | Durable, coordinated Engine state | Durable Objects candidate | Only if needed |
 | Structured Engine-owned data | D1 candidate | Only if needed |
 | Large Engine-owned objects | R2 candidate | Only if needed |

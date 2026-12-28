@@ -62,7 +62,7 @@ flowchart TD
 ## PoC scope and verification
 初期はallowlistで指定した公開モックResourceの読み取りのみ。Action Adapterを実操作に接続しない。模擬購入段階でTrusted UI、個別承認、冪等性、失効、期限、競合制御を検証する。境界テストには不正なAI出力、他ドメインへの資格情報送信、未許可操作、危険な接続先、不正UI、キャッシュ混入、ログ・Client bundleへのSecrets混入を含める。
 
-認証プロトコル、トークン形式、資格情報の実物、CORS/CSP等の具体的な設定、環境・権限・WAF・レート制限・監査運用、物理隔離要件は詳細設計で決定する。セキュリティテスト、プロビジョニング、実装、旧サービスの変更は未実施。
+[Event / Error / State](../poc/event-state.md)で同一originのセッション隔離、opaque handle、CSRF/Revision/予約を設計済み（ユーザー認証や認可の代替ではない）。認証プロトコル、トークン形式、資格情報の実物、CORS/CSP等の具体的な設定、環境・権限・WAF・レート制限・監査運用、物理隔離要件は詳細設計で決定する。セキュリティテスト、プロビジョニング、実装、旧サービスの変更は未実施。
 
 ## References
 - [INFRA-0004](../adr/INFRA-0004.md)

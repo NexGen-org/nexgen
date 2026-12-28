@@ -15,3 +15,5 @@ EC/不動産のIntent宣言・候補・解決結果・更新例は[仕様側Inte
 EC/不動産・compare・continuationの[Plan/Result fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan/fixtures)が正本。実行環境・AI・Cacheは未構築。
 
 [Presentation fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation/fixtures)はEC/不動産の検証済みResultからlist/detail/compare、空結果・ページ継続を派生。実RendererやA2UI wire適合性を示すものではない。
+
+[Event / Error / State fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/event/fixtures)は合成イベント/エラー/状態oracle。応答例は構造のみで実A2UI/HTTP適合性の証拠ではない。
