@@ -75,3 +75,6 @@ flowchart TD
 - [Observability](observability.md)
 - [Availability & Recovery](recovery.md)
 - [Environment Management](environments.md)
+
+## M0 Execution budget contract
+[採用済みPlan Policy](https://github.com/NexGen-org/nexgen-specification/blob/main/specification/v0.1/plan/policy.md)に初期共通上限（リクエスト15秒、AI総1回、Resource最大5回・直列、入出力トークン4096/2048、再試行/再計画0、decoded Resource応答合計1MiB等）を定義した。実行環境別の実費・料金表・推定費用上限、provider側制限・計測/照合・実行時強制は未確定/未検証。性能目標と上限を区別し、公開前にアクセス/費用制限・新規資格情報を検証する。
