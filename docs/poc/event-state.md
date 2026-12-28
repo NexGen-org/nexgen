@@ -11,3 +11,9 @@ Acceptance matrix (not implemented):
 - [ ] Local inputs/selection/layout no backend calls; known structured update/navigation/page/confirm zero AI, new intent preserves explicit clauses; exact selected current page IDs; page continuation count, revision, order, no duplicate/interleaved rows. State revision vs Intent revision distinct.
 - [ ] 0 rows, clarification, denied/timeout/failed dependency and invalid UI, full replacement only, no stale success or partial output. Fixed A2UI upstream schema/SDK/renderer and browser accessibility conformance still required.
 - [ ] M2 independent domains; M3 cost/latency/quality and safe reuse evaluation; state metadata not cache permission. M5 Action contracts separate.
+
+## M0 review amendment
+Presentation response requires Interaction Model; draw trusted controls from effective projection and revalidate every event. Map terminal errors by normative mapping; explicit browse-to-search via active submit, user update transitions source to explicit.
+[Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).
+
+M1: separate data continuation eligibility from state capacity/expiry/lost response; explicit restart/resync, never auto replay. Explicit new submit/resolve independently resolve new target policy after checking ownership/binding, not old Context equality.

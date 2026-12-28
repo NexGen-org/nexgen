@@ -11,3 +11,9 @@ Acceptance matrix:
 - [ ] Actual upstream wire+catalog schema validation and renderer/browser tests; keyboard/accessibility, wrap long text; unsupported layout deterministic fallback preserves all meaning; incompatible baseline explicit error.
 - [ ] M2 independent domains without Core domain logic; measure config/adapter effort, actual AI intent/plan quality. M3 compare fixed-template REST, A2UI direct and Hybrid Planner+A2UI, with same dataset/required display quality and agreed performance measures. 
 This design and offline fixture run do not establish wire conformance, accessibility, deployment or runtime quotas. [Event/Error and authoritative cross-request state contract](event-state.md) adopted; runtime implementation pending.
+
+## M0 review amendment
+Interaction Model is Event projection, not generated surface; preserve strict typed values and independent resource schema checks. Lock actual A2UI SDK/catalog/schema and verify renderer in M1.
+[Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).
+
+M1: literal Text with no Markdown/auto-link/HTML interpretation or network side effects; real browser and accessibility tests. M1/M2 compare uses fresh GET and real binding, local compare deferred.

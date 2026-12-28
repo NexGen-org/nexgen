@@ -44,3 +44,5 @@ Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期
 
 ## 管理範囲
 NexGenはEngine、Client、共通契約、Adapter、開発支援を提供する。各ドメインのAPI、業務ロジック、認可、DB、ホスティングはドメイン運営者の責務であり、このリファレンス実装の管理対象外。検証用ドメインも独立したリポジトリ・デプロイとして扱う。Cloudflare Service Bindingsは双方の運営者が明示的に設定できる場合の任意の最適化で、外部HTTPSを基本とする。
+
+M0横断レビューP0改善・P1受入条件: [仕様正本](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md)。M1で新規実装、実HTTP/SDK/状態/セキュリティは未検証。旧環境は流用しない。

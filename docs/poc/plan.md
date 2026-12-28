@@ -78,7 +78,7 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 現時点ですべて未検証。ロードマップ記載のキャッシュ済み1秒以内、未キャッシュ初回有用表示3秒以内は暫定目標であり保証値ではない。評価データ数、Intent成功率の閾値、負荷条件、評価環境、予算・SLOは計測前に合意・記録し、未達も評価結果に残す。
 
 ## 次の詳細設計
-[Domain Manifest/Registry初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を採用済み（外枠Schema・fixture、実装は未完了）。[Registry/Resolver実装方針](domain-registry.md)を参照。[Resource Contract / Semantics初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource)採用済み（EC/不動産offline fixture確認、実装は未完了）。[Resource実装方針](resource-contract.md)を参照。[Intent Contract / Intent Resolver初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent)採用済み（EC/不動産offline fixture、固定注釈・Revision更新確認、実AI・実装未検証）。[Intent Resolver実装方針](intent-resolver.md)を参照。[Execution Plan / Validation初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan)採用済み（offline Plan/Result・M3再利用境界fixture確認、実装未検証）。[実装方針](execution-plan.md)を参照。[Presentation IR / Presentation Generator初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation)採用済み（offline fixture、固定A2UI 1.0 wire target、実SDK/Renderer未検証）。[実装方針](presentation.md)を参照。[Event / Error Profile・State Synchronization初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/event)採用済み（offline fixture、HTTP・状態・RFC 9457・固定Profile、実行時未検証）。[実装方針](event-state.md)を参照。次はM0詳細契約の横断レビュー・完了判定。正式Schema・互換性契約は[仕様リポジトリ](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1)に置く。本書は既存ADRを置き換えない。
+[Domain Manifest/Registry初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/domain)を採用済み（外枠Schema・fixture、実装は未完了）。[Registry/Resolver実装方針](domain-registry.md)を参照。[Resource Contract / Semantics初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/resource)採用済み（EC/不動産offline fixture確認、実装は未完了）。[Resource実装方針](resource-contract.md)を参照。[Intent Contract / Intent Resolver初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/intent)採用済み（EC/不動産offline fixture、固定注釈・Revision更新確認、実AI・実装未検証）。[Intent Resolver実装方針](intent-resolver.md)を参照。[Execution Plan / Validation初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan)採用済み（offline Plan/Result・M3再利用境界fixture確認、実装未検証）。[実装方針](execution-plan.md)を参照。[Presentation IR / Presentation Generator初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation)採用済み（offline fixture、固定A2UI 1.0 wire target、実SDK/Renderer未検証）。[実装方針](presentation.md)を参照。[Event / Error Profile・State Synchronization初期契約](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/event)採用済み（offline fixture、HTTP・状態・RFC 9457・固定Profile、実行時未検証）。[実装方針](event-state.md)を参照。M0横断レビューP0契約修正を反映。次はM1実装。正式Schema・互換性契約は[仕様リポジトリ](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1)に置く。本書は既存ADRを置き換えない。
 
 ## 参照
 - [独立レビュー（採用済み）](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-independent-review-2026-12-28.md)
@@ -87,3 +87,14 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 - [Infrastructure Architecture](../infrastructure/architecture.md)
 - [Environment Management](../infrastructure/environments.md)
 - [Delivery](../infrastructure/delivery.md)
+
+
+## M0横断レビュー後の受入条件
+[処置一覧](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md)を正本とする。
+- [ ] M1: A2UI 1.0 upstream schema/catalogの版・digestとReact SDK/lockfileを固定、実wire/renderer/graph/slot、trusted shellのInteraction Model/型厳密比較・default→explicit・Error mapping・HTTP/state競合を検証。
+- [ ] M1/M2: 新規独立REST domain、同じidentity adapter、実HTTPと既知データ全体/ページ継続。外部接続前にDNS rebinding/egress/redirect/実接続先/認可の拒否を確認、不能ならremote禁止。
+- [ ] M2: 実AI評価前にサポート範囲、hold-out資料、正答/誤受理/曖昧・未対応の分類、評価基準・予算を事前合意。実評価は未完了。
+- [ ] M3: 比較プロトコル、品質・同一負荷、基準・計測方法を事前固定、固定テンプレート+REST含む冷温比較、キャッシュ鮮度/失効/安全性を検証。
+旧環境・資格情報は使わない。M0 offline契約検証は実装合格の代替ではない。
+
+追加独立レビューのM1受入ゲート: TextはMarkdown/自動リンク/HTML解釈なしの文字通り描画を実ブラウザで立証（記号・Unicode・空/0/false・アクセシビリティ）。比較はM1/M2で常に新規GET、Plan/Result binding必須。データ継続可否とstate容量/期限/応答消失を区別し、明示的再開/再同期を検証。独立レビュー最終判定は別途、runtime未検証。

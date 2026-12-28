@@ -9,4 +9,8 @@ Status: M0 contract baseline accepted, runtime unimplemented. Authoritative [Int
 5. Pass verified snapshot to Hybrid Planner; Plan/Result Validator independently enforces mandatory predicates/order/count/selection/meaning. Result/UI preserve values and notices; [Execution Plan contract](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/plan) is adopted; Presentation IR and Event/Error contracts remain next work. No state-changing actions, non-public data, invented facts or arbitrary APIs. No context/plan reuse until M3 policy checks.
 6. Use offline fixtures as baseline, write TypeScript unit/contract/E2E tests for gate/no outbound I/O, state/revisions, semantics and authorization. M2 hold-out natural-language corpus for both independent Domains: annotate goals, mandatory predicates and semantic bindings, requested order/selection, ambiguity/status; record model/version/env/expected/actual, errors and clarification outcomes. Fixture oracle is not a live model evaluation, grammar implementation or proof of arbitrary language completeness. IR-001 distinction: Intent preservation, Plan preservation, result/UI meaning separately measured. M2 Core/Adapter/config changes recorded (IR-004); M3 reuse and stale state policy tests (IR-003).
 
-No implementation, security validation, deployment or real Domain registration performed at this stage. 
+No implementation, security validation, deployment or real Domain registration performed at this stage.
+
+## M0 review amendment
+Material user edit changes default source to explicit, full validation always; no-op rejected; goal transition via explicit submit. Type-aware equality at all boundaries.
+[Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).

@@ -15,3 +15,7 @@ M1/M2: [Plan/Result fixture](https://github.com/NexGen-org/nexgen-specification/
 M1/M2: [Presentation fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/presentation/fixtures)を仕様コミット固定で利用する。意味保持・拒否・fallback・exact formattingのoffline testと、固定A2UI wire/Catalog/Renderer、ブラウザアクセシビリティ、状態/イベント、独立2 Domainの実行試験を区別する。後者は未実装。
 
 M1/M2/M3: [Event / Error / State fixture](https://github.com/NexGen-org/nexgen-specification/tree/main/specification/v0.1/event/fixtures)を仕様コミット固定で利用。offline oracleとHTTP・所有者隔離・CSRF・競合予約/lease・再送/応答消失・TTL/容量・継続・実Renderer/複数instance検証を区別する。実行時未実装。
+
+## M0 review amendment
+M0 integrated offline fixture is in the specification repository, run alongside all six contract suites. M1/M2/M3 runtime acceptance gates are open.
+[Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).

@@ -11,3 +11,7 @@ Status: M0 contract baseline accepted, runtime unimplemented. Authoritative [Res
 6. Run offline fixture baseline from spec and deterministic TypeScript integration cases; network mock under same Registry authority; M2 independent HTTPS EC and real-estate domains (not this monorepo) with known datasets covering filter completeness and sort/page consistency. Document Core/Adapter/config diff and additional effort (IR-004). Ensure no AI or resource I/O on earlier failures. No real endpoints/credentials/legacy environment reused.
 
 Offline contract fixture verification is not implementation/security conformance. Actual immutable Context, restricted validator, Adapter/Result Validator, network/authorization/Intent semantics and M2/M3 evidence are pending. No deploy/configured external Domain or resource provisioning.
+
+## M0 review amendment
+Reference REST identity mapping: GET fixed Registry route + single compact JSON q; get final safe ID. Validate typed round trip and response; no custom mapping in M1/M2. Actual HTTP and independent-domain tests remain required.
+[Review disposition](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-contract-review-2026-12-28.md).
