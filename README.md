@@ -29,6 +29,53 @@ docker compose down
 
 旧PoC: [data-transform](https://github.com/NexGen-org/nexgen-worker-data-transform)、[markup-generator](https://github.com/NexGen-org/nexgen-worker-markup-generator)。
 
+
+### Dockerのみで開発・A2UI描画確認（Mac / Linux）
+
+Node.js、pnpm、Pythonをホストに入れずに実行するための任意の開発用Composeです。Engineの通常起動は変更しません。ソースはホストで編集し、コンテナに読み取り専用で共有します。依存関係・固定契約・ビルド結果は個別のDocker Volumeに格納します。
+
+リポジトリ直下で実行（読み取り専用のソースマウント内に、Volumeのマウント先を事前作成する）:
+
+```sh
+mkdir -p node_modules .contracts dist
+docker compose -f compose.yaml -f compose.dev.yaml up -d --build dev
+docker compose -f compose.yaml -f compose.dev.yaml exec dev bash
+```
+
+コンテナ内で初回セットアップ（仕様pinやlockfile更新時も実行）:
+
+```sh
+sh scripts/checkout-contracts.sh
+corepack pnpm install --frozen-lockfile
+corepack pnpm exec vite --config tests/spikes/vite.config.ts --host 0.0.0.0
+```
+
+ブラウザで `http://127.0.0.1:4173/` または `http://127.0.0.1:4173/?golden` を開く。M1-01は固定データのRenderer検証であり、Engineとの動的な接続はまだない。終了は Ctrl+C。
+
+コンテナ内のテスト・ビルド（Vite終了後に実行）:
+
+```sh
+sh scripts/test-specification.sh
+corepack pnpm typecheck
+corepack pnpm lint
+corepack pnpm test
+corepack pnpm test:profile
+corepack pnpm build
+```
+
+実ブラウザのPlaywright自動テストは既存のCIで検証する。開発イメージにはChromiumやそのOS依存ライブラリを含めないため、手動確認はホストブラウザを使用する。
+
+停止・削除（既存Engineは維持、開発Volumeも保持）:
+
+```sh
+exit
+docker compose -f compose.yaml -f compose.dev.yaml stop dev
+```
+
+以前のroot実行の開発コンテナで作成した `dev_node_modules` Volumeが残っていて Vite などが EACCES になる場合、開発コンテナだけを停止・削除して `docker volume rm nexgen-local_dev_node_modules` で再取得可能な依存関係Volumeだけを削除し、上記の起動とpnpm installを再実行する。Engine・契約Volume・ソースは削除しない。
+
+開発用は非root実行、host loopbackのみ公開。開発時の依存取得・契約取得にはネットワークが必要で、ブリッジはegress隔離を保証しない。旧資格情報、クラウド、DB、実モデルは不要。Docker base imageはEngineと同じdigestに固定し、apt依存パッケージは個別pinしていない。開発コンテナはデプロイ対象外。
+
 ## 実装計画
 - [Event / Error / State実装方針](docs/poc/event-state.md)
 - [Presentation IR / Generator / A2UI実装方針](docs/poc/presentation.md)
