@@ -10,10 +10,7 @@ import {
 import type { ReadValidators } from "./mock-read-session.ts";
 
 /** Read exactly the pinned Git object, never schemas supplied by a Domain or client. */
-export function loadLocalReadContracts(): {
-	registry: LocalRegistry;
-	validators: ReadValidators;
-} {
+export function openPinnedSpecification() {
 	if (process.env.NEXGEN_ENV !== "local") throw new Error("Local only");
 	const pins = JSON.parse(readFileSync("config/contract-pins.json", "utf8"));
 	const pin: unknown = pins.specification.commit;
@@ -27,8 +24,15 @@ export function loadLocalReadContracts(): {
 		});
 	if (git(["rev-parse", "HEAD"]).trim() !== pin)
 		throw new Error("Unexpected specification commit");
-	const schema = (path: string) =>
+	return (path: string) =>
 		JSON.parse(git(["show", `${pin}:specification/v0.1/${path}`]));
+}
+
+export function loadLocalReadContracts(): {
+	registry: LocalRegistry;
+	validators: ReadValidators;
+} {
+	const schema = openPinnedSpecification();
 	const resource = schema("resource/schemas/resource.schema.json");
 	const intent = schema("intent/schemas/intent.schema.json");
 	const definition = (
