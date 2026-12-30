@@ -20,6 +20,15 @@ const samples = [
 const processor = new MessageProcessor([basicCatalog]);
 async function render() {
 	const query = new URLSearchParams(window.location.search);
+	if (query.has("live")) {
+		const { LiveBrowse } = await import(
+			"../../apps/web-client/src/renderer/live-browse.tsx"
+		);
+		const root = document.getElementById("app");
+		if (!root) throw new Error("Missing root");
+		createRoot(root).render(<LiveBrowse />);
+		return;
+	}
 	const isBrowse = query.has("browse");
 	let previewError = false;
 	if (isBrowse) {
