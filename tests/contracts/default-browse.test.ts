@@ -1,32 +1,35 @@
-import { safePreviewSurface } from "../../apps/web-client/src/renderer/preview-surface.ts";
+import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { spawn, type ChildProcess } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { beforeAll, afterAll, describe, it, expect } from "vitest";
-import {
-	contractValidator,
-	LocalRegistry,
-	type RegistryDocument,
-} from "../../packages/core/src/domain/registry.ts";
-import {
-	bytes,
-	compileDefault,
-	resolveDefault,
-	validateDefaultPlan,
-	validateDefaultResult,
-	validatePresentation,
-	typedEqual,
-} from "../../packages/core/src/browse/default-browse.ts";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
 	compileBrowseContracts,
 	compileSurfaceChecks,
 } from "../../apps/engine-worker/src/local/browse-contracts.ts";
+import { validateBrowseSurface } from "../../apps/engine-worker/src/local/browse-surface.ts";
 import { runDefaultBrowse } from "../../apps/engine-worker/src/local/default-browse-session.ts";
 import {
 	LocalMockReadSession,
 	type ReadValidators,
 } from "../../apps/engine-worker/src/local/mock-read-session.ts";
-import { validateBrowseSurface } from "../../apps/engine-worker/src/local/browse-surface.ts";
+import { safePreviewSurface } from "../../apps/web-client/src/renderer/preview-surface.ts";
+import {
+	applyIntentUpdate,
+	bytes,
+	compileDefault,
+	resolveDefault,
+	resolveExplicit,
+	typedEqual,
+	validateDefaultPlan,
+	validateDefaultResult,
+	validatePresentation,
+} from "../../packages/core/src/browse/default-browse.ts";
+import {
+	contractValidator,
+	LocalRegistry,
+	type RegistryDocument,
+} from "../../packages/core/src/domain/registry.ts";
+
 const load = (p: string) =>
 	JSON.parse(
 		readFileSync(`.contracts/specification/specification/v0.1/${p}`, "utf8"),
@@ -346,5 +349,96 @@ describe("M1-03 default browse from real HTTP through validated A2UI", () => {
 		).toThrow("PRESENTATION_SEMANTIC_MISMATCH");
 		expect(typedEqual(0, false)).toBe(false);
 		expect(typedEqual({ a: 1, b: 2 }, { b: 2, a: 1 })).toBe(true);
+	});
+});
+
+describe("M1-04 explicit Resolver and independent Plan/Result checks", () => {
+	it("rejects a weakened or dropped hard predicate before read, preserves exact storage semantics", async () => {
+		const s = await open(),
+			m = s.context;
+		const proposal = load("intent/fixtures/commerce.json").proposal;
+		const i = resolveExplicit(
+			proposal,
+			m,
+			s.snapshotDigest,
+			"intent-1",
+			"local-browse-read-001",
+			v,
+		);
+		expect(i.source).toBe("explicit");
+		for (const kind of ["drop", "weaken", "sort", "max"]) {
+			const c = compileDefault(i, m),
+				q = c.operations[0].request;
+			if (kind === "drop") q.filters = [];
+			if (kind === "weaken") q.filters[0].value = 120000;
+			if (kind === "sort") q.sort = [];
+			if (kind === "max") q.pagination.limit = 1;
+			expect(() =>
+				validateDefaultPlan(
+					bytes(c),
+					i,
+					m,
+					s.snapshotDigest,
+					"local-browse-read-001",
+					{ executionId: "e1", planId: "p1", budgetId: "b1" },
+					hash,
+					v,
+				),
+			).toThrow();
+		}
+		expect(s.reads).toBe(0);
+		const changed = applyIntentUpdate(i, {
+			baseRevision: i.revision,
+			change: {
+				op: "replace-preferred-sort",
+				before: i.preferences.sort,
+				after: [{ field: "price", direction: "desc" }],
+			},
+		});
+		expect(changed.constraints).toEqual(i.constraints);
+		expect(changed.requirements).toEqual(i.requirements);
+		const result = await runDefaultBrowse(
+			s,
+			v,
+			wire,
+			() => `test-${++seq}`,
+			changed,
+			i,
+		);
+		expect(result.result.records.map((x) => x.id)).toEqual([
+			"record-002",
+			"record-001",
+		]);
+		expect(result.intent.source).toBe("explicit");
+		const corrupted = structuredClone(result.result.records[0]);
+		corrupted.data.price = 120000;
+		const { id, revision, data, ...header } = corrupted;
+		expect(() =>
+			validateDefaultResult(
+				{
+					executionId: result.plan.executionId,
+					planId: result.plan.planId,
+					results: [
+						{
+							operationId: result.plan.operations[0].id,
+							type: "resource.query",
+							response: {
+								...header,
+								collectionRevision: result.result.scope.collectionRevision,
+								items: [{ id, revision, data }],
+								page: { limit: 20, offset: 0, hasMore: false },
+							},
+						},
+					],
+				},
+				result.plan,
+				result.intent,
+				m,
+				s.snapshotDigest,
+				"local-browse-read-001",
+				hash,
+				v,
+			),
+		).toThrow();
 	});
 });
