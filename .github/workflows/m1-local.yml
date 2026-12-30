@@ -38,9 +38,20 @@ jobs:
           docker compose up --build -d --wait
           curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8787/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8787/v0.1/events)" = 404
+      - name: Independent Local resource participant (Compose)
+        run: |
+          mkdir -p node_modules .contracts dist
+          docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml config --quiet
+          docker compose -f compose.yaml -f compose.dev.yaml up --build -d dev
+          docker compose -f compose.yaml -f compose.dev.yaml exec -T dev sh -ec 'sh scripts/checkout-contracts.sh && corepack pnpm install --frozen-lockfile'
+          docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml up --build -d --wait mock
+          docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec -T dev node --experimental-strip-types tests/examples/local-resource-smoke.ts
+          # Mock has no published ports, and is not reachable via the dev bridge interface.
+          test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml ps -q mock)")" = 'null' || test "$(docker inspect -f '{{json .HostConfig.PortBindings}}' "$(docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml ps -q mock)")" = '{}'
+          docker compose exec -T engine node -e "fetch('http://dev:8788/.well-known/nexgen.json',{signal:AbortSignal.timeout(2000),redirect:'manual'}).then(()=>process.exit(1),()=>{})"
       - name: Clean up
         if: always()
-        run: docker compose down
+        run: docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml down
       - name: Browser spike
         if: ${{ !cancelled() && steps.foundation.outcome == 'success' }}
         run: |
