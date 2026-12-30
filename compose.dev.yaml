@@ -1,0 +1,27 @@
+# Opt-in Local developer tooling. No change to the runtime-only Compose file.
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    init: true
+    working_dir: /app
+    environment:
+      NEXGEN_ENV: local
+    volumes:
+      - .:/app:ro
+      - dev_node_modules:/app/node_modules
+      - dev_contracts:/app/.contracts
+      - dev_dist:/app/dist
+    ports:
+      - "127.0.0.1:4173:4173"
+    networks:
+      - local_bridge
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  dev_node_modules:
+  dev_contracts:
+  dev_dist:
