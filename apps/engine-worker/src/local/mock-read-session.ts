@@ -177,6 +177,19 @@ export class LocalMockReadSession {
 			createHash("sha256").update(body).digest("hex"),
 		);
 	}
+	/** Internal only: current immutable accepted Manifest; no caller-provided binding. */
+	get context(): ValidatedManifest {
+		this.checkCurrent();
+		return this.#context;
+	}
+	checkCurrent() {
+		assertLocal();
+		requireDomain(
+			!this.#failed && !this.#busy && this.#getRegistry() === this.#registry,
+			"CONTEXT_CHANGED",
+		);
+		requireDomain(performance.now() < this.#deadline, "RESOURCE_TIMEOUT");
+	}
 	get reads() {
 		return this.#reads;
 	}
