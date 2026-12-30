@@ -197,7 +197,13 @@ const server = createServer((req, res) => {
 	}
 	return send(404, {});
 });
-server.listen(0, "127.0.0.1", () => {
+// The subprocess tests use an ephemeral port; the explicit Compose participant
+// uses a fixed loopback port in dev's network namespace, never 0.0.0.0.
+const args = process.argv.slice(2);
+const composeMode = args.length === 1 && args[0] === "--compose";
+if (args.length && (!composeMode || process.env.NEXGEN_ENV !== "local"))
+	throw new Error("Invalid mock mode");
+server.listen(composeMode ? 8788 : 0, "127.0.0.1", () => {
 	const address = server.address();
 	if (!address || typeof address === "string")
 		throw new Error("Mock listen failed");
