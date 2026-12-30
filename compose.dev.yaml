@@ -8,6 +8,7 @@ services:
     working_dir: /app
     environment:
       NEXGEN_ENV: local
+      npm_config_store_dir: /home/node/.local/share/pnpm/store
     volumes:
       - .:/app:ro
       - dev_node_modules:/app/node_modules
