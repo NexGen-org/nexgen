@@ -31,3 +31,37 @@ services:
       interval: 2s
       timeout: 2s
       retries: 10
+  # Opt-in M1-03 event Engine: start explicitly with `up event`.
+  # Same namespace as mock; only Vite's trusted same-origin proxy reaches it.
+  event:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    init: true
+    working_dir: /app
+    environment:
+      NEXGEN_ENV: local
+      NEXGEN_ORIGIN: http://localhost:4173
+      GIT_OPTIONAL_LOCKS: "0"
+    network_mode: "service:dev"
+    depends_on:
+      dev:
+        condition: service_started
+      mock:
+        condition: service_healthy
+    volumes:
+      - .:/app:ro
+      - dev_contracts:/app/.contracts:ro
+      - dev_node_modules:/app/node_modules:ro
+    command: ["sh", "-ec", "node scripts/check-contract-pins.mjs && exec node --experimental-strip-types apps/engine-worker/src/local/event-main.ts"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8789/healthz',{redirect:'manual'}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
