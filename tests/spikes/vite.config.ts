@@ -39,7 +39,15 @@ export default defineConfig({
 			},
 		},
 	],
-	server: { host: "127.0.0.1", port: 4173, strictPort: true },
+	server: {
+		host: "127.0.0.1",
+		port: 4173,
+		strictPort: true,
+		proxy: {
+			"/v0.1/session": { target: "http://127.0.0.1:8789", changeOrigin: false },
+			"/v0.1/events": { target: "http://127.0.0.1:8789", changeOrigin: false },
+		},
+	},
 	build: {
 		outDir: fileURLToPath(new URL("../../dist/a2ui-probe", import.meta.url)),
 		emptyOutDir: true,
