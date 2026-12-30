@@ -442,3 +442,45 @@ describe("M1-04 explicit Resolver and independent Plan/Result checks", () => {
 		).toThrow();
 	});
 });
+
+it("normalizes AND filter order without coercion and rejects stale update Context before query", async () => {
+	const s = await open(),
+		m = s.context;
+	const p = load("intent/fixtures/commerce.json").proposal;
+	p.constraints.push({
+		field: "stock",
+		operator: "gte",
+		value: 5,
+		semantic: { kind: "quantity", unit: "item", scale: 0 },
+	});
+	const i = resolveExplicit(
+		p,
+		m,
+		s.snapshotDigest,
+		"intent-1",
+		"local-browse-read-001",
+		v,
+	);
+	const candidate = compileDefault(i, m);
+	candidate.operations[0].request.filters.reverse();
+	expect(() =>
+		validateDefaultPlan(
+			bytes(candidate),
+			i,
+			m,
+			s.snapshotDigest,
+			"local-browse-read-001",
+			{ executionId: "e1", planId: "p1", budgetId: "b1" },
+			hash,
+			v,
+		),
+	).not.toThrow();
+	const stale = {
+		...i,
+		context: { ...i.context, snapshotDigest: "0".repeat(64) },
+	};
+	await expect(
+		runDefaultBrowse(s, v, wire, () => `test-${++seq}`, p, stale),
+	).rejects.toThrow("CONTEXT_CHANGED");
+	expect(s.reads).toBe(0);
+});
