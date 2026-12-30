@@ -1,0 +1,33 @@
+# Opt-in M1-02 synthetic participant; use with compose.yaml and compose.dev.yaml.
+# Initialize dev's pinned contracts before starting mock. Never deploy this overlay.
+services:
+  mock:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    init: true
+    working_dir: /app
+    environment:
+      NEXGEN_ENV: local
+      GIT_OPTIONAL_LOCKS: "0"
+    # Share ONLY the dev network namespace. The mock listens on its loopback;
+    # no service DNS, additional exposed port, or external-domain exception.
+    network_mode: "service:dev"
+    depends_on:
+      dev:
+        condition: service_started
+    volumes:
+      - .:/app:ro
+      - dev_contracts:/app/.contracts:ro
+    command: ["sh", "-ec", "node scripts/check-contract-pins.mjs && exec node --experimental-strip-types tests/examples/commerce-mock.ts --compose"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 128m
+    pids_limit: 32
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8788/.well-known/nexgen.json',{redirect:'manual'}).then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 2s
+      timeout: 2s
+      retries: 10

@@ -6,7 +6,7 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 - [Architecture v0.1](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/architecture.md)
 
 ## 状態
-M1-01 Local基盤の実装中。M0詳細契約と独立レビューの設計処置は完了。Worker・本番Renderer・AI・認可の実装適合性は未検証。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。M0完了判定はPASS。M1受入ゲートは未検証。
+M1-02 Local Registry / Resource取得の実装・受入検証中。M0詳細契約と独立レビューの設計処置は完了。Worker・本番Renderer・AI・認可の実装適合性は未検証。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。M0完了判定はPASS。M1受入ゲートは未検証。
 
 ## 構成
 - `apps/engine-worker`: Engineの実行境界
@@ -75,6 +75,25 @@ docker compose -f compose.yaml -f compose.dev.yaml stop dev
 以前のroot実行の開発コンテナで作成した `dev_node_modules` Volumeが残っていて Vite などが EACCES になる場合、開発コンテナだけを停止・削除して `docker volume rm nexgen-local_dev_node_modules` で再取得可能な依存関係Volumeだけを削除し、上記の起動とpnpm installを再実行する。Engine・契約Volume・ソースは削除しない。
 
 開発用は非root実行、host loopbackのみ公開。開発時の依存取得・契約取得にはネットワークが必要で、ブリッジはegress隔離を保証しない。旧資格情報、クラウド、DB、実モデルは不要。Docker base imageはEngineと同じdigestに固定し、apt依存パッケージは個別pinしていない。開発コンテナはデプロイ対象外。
+
+### M1-02 独立モックAPIのLocal確認（任意）
+
+上記 dev コンテナで契約取得と依存インストールが完了してから、ホストの別ターミナルで実行:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml up -d --build --wait mock
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec dev node --experimental-strip-types tests/examples/local-resource-smoke.ts
+```
+
+正常時は `"status": "ok"` と商品一覧、詳細、空結果、`"deniedReads": 0` を出力する。これは実HTTPによるResource境界の確認であり、Web Client / Engineイベントとの接続はまだない。モックは別コンテナで dev のネットワーク名前空間を共有し、127.0.0.1:8788 のみに待ち受ける。ホスト公開ポートなし。devブリッジは一般のegress隔離を保証しない。固定契約・Registry設定以外からの宛先選択は行わない。
+
+終了時はモックだけ停止する（dev の再作成前にも停止する）:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml rm -sf mock
+```
+
+実装状況・受入条件: [M1-02 evidence](docs/poc/m1-02-evidence.md)。
 
 ## 実装計画
 - [Event / Error / State実装方針](docs/poc/event-state.md)
