@@ -193,7 +193,7 @@ describe("actual HTTP default Event ingress with owner and state reservation", (
 		]);
 		expect(
 			out.interaction.intents.map((i: { goal: string }) => i.goal),
-		).toEqual(["browse"]);
+		).toEqual(["browse", "search"]);
 		expect(out.controls.navigation).toEqual([]);
 		expect(Object.values(out.surface.createSurface.dataModel.slots)).toContain(
 			"商品名: Workstation",
@@ -316,5 +316,208 @@ describe("actual HTTP default Event ingress with owner and state reservation", (
 		expect(r2.status).toBe(200);
 		await r2.text();
 		expect(opens - before).toBe(2);
+	});
+});
+
+const goldenProposal = () =>
+	structuredClone(load("intent/fixtures/commerce.json").proposal);
+const active = (out: {
+	state: { stateRef: string; revision: string };
+	presentationId: string;
+	intentRevision: string;
+}) => ({
+	kind: "active",
+	stateRef: out.state.stateRef,
+	baseRevision: out.state.revision,
+	presentationId: out.presentationId,
+});
+const submit = (
+	out: {
+		state: { stateRef: string; revision: string };
+		presentationId: string;
+		intentRevision: string;
+	},
+	proposal = goldenProposal(),
+) => ({
+	...makeEvent(),
+	type: "intent.submit",
+	binding: active(out),
+	payload: { kind: "structured", proposal },
+});
+const update = (
+	out: {
+		state: { stateRef: string; revision: string };
+		presentationId: string;
+		intentRevision: string;
+	},
+	change: unknown,
+) => ({
+	...makeEvent(),
+	type: "intent.update",
+	binding: active(out),
+	payload: { baseRevision: out.intentRevision, change },
+});
+async function success(r: Response) {
+	expect(r.status).toBe(200);
+	const out = await r.json();
+	expect(checks.response(out)).toBe(true);
+	return out;
+}
+describe("M1-04 structured list and revisioned edits via actual HTTP", () => {
+	it("browse -> Golden search -> explicit sort update retains hard predicate, rejects stale and replay", async () => {
+		const a = await bootstrap();
+		const initial = await success(await send(a, makeEvent()));
+		expect(initial.interaction.intents[1]).toMatchObject({
+			intentId: "search",
+			filterable: { price: ["eq", "lte", "gte"] },
+			sortable: ["price", "stock"],
+		});
+		const e = submit(initial),
+			searched = await success(await send(a, e));
+		expect(searched.intent).toEqual(goldenProposal());
+		expect(searched.state.stateRef).toBe(initial.state.stateRef);
+		expect(searched.state.revision).not.toBe(initial.state.revision);
+		expect(searched.controls.recordIds).toEqual(["record-001", "record-002"]);
+		expect(
+			Object.values(searched.surface.createSurface.dataModel.slots),
+		).toContain("条件: 商品価格 lte 100000 JPY (一括)");
+		const sort = update(searched, {
+			op: "replace-preferred-sort",
+			before: searched.intent.preferences.sort,
+			after: [{ field: "price", direction: "desc" }],
+		});
+		const changed = await success(await send(a, sort));
+		expect(changed.controls.recordIds).toEqual(["record-002", "record-001"]);
+		expect(changed.intent.constraints).toEqual(searched.intent.constraints);
+		expect(changed.intent.requirements).toEqual(searched.intent.requirements);
+		expect(changed.intentRevision).not.toBe(searched.intentRevision);
+		const count = opens;
+		await problem(await send(a, e), "STATE_CONFLICT", 409);
+		await problem(await send(a, sort), "STATE_CONFLICT", 409);
+		await problem(
+			await send(
+				a,
+				update(searched, {
+					op: "remove",
+					before: searched.intent.constraints[0],
+				}),
+			),
+			"STATE_CONFLICT",
+			409,
+		);
+		expect(opens).toBe(count);
+	});
+	it("consistent zero, exact condition add/remove, new search explicitly replaces conditions", async () => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent()));
+		const p = goldenProposal();
+		p.constraints[0].value = 100;
+		const zero = await success(await send(a, submit(first, p)));
+		expect(zero.controls.recordIds).toEqual([]);
+		expect(Object.values(zero.surface.createSurface.dataModel.slots)).toContain(
+			"該当なし",
+		);
+		const removed = await success(
+			await send(a, update(zero, { op: "remove", before: p.constraints[0] })),
+		);
+		expect(removed.intent.constraints).toEqual([]);
+		expect(removed.controls.recordIds).toHaveLength(3);
+		const added = await success(
+			await send(
+				a,
+				update(removed, { op: "add", after: goldenProposal().constraints[0] }),
+			),
+		);
+		expect(added.controls.recordIds).toHaveLength(2);
+		const replacement = goldenProposal();
+		replacement.constraints = [];
+		const again = await success(await send(a, submit(added, replacement)));
+		expect(again.controls.recordIds).toHaveLength(3);
+	});
+	it.each([
+		"wrong-currency-basis",
+		"wrong-field",
+		"wrong-type",
+		"contradiction",
+	] as const)("rejects %s and invalidates reserved state", async (kind) => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent()));
+		const p = goldenProposal();
+		if (kind === "wrong-currency-basis")
+			p.constraints[0].semantic.basis = "per-month";
+		if (kind === "wrong-field") p.constraints[0].field = "unknown";
+		if (kind === "wrong-type") p.constraints[0].value = "100000";
+		if (kind === "contradiction")
+			p.constraints.push({
+				...p.constraints[0],
+				operator: "gte",
+				value: 100001,
+			});
+		const e = submit(first, p);
+		await problem(await send(a, e), "UNSUPPORTED_INTENT", 422);
+		const count = opens;
+		await problem(await send(a, submit(first)), "STATE_CONFLICT", 409);
+		expect(opens).toBe(count);
+	});
+	it("owner isolation and concurrent active CAS; one fresh Manifest and query", async () => {
+		const a = await bootstrap(),
+			other = await bootstrap(),
+			first = await success(await send(a, makeEvent()));
+		const e = submit(first);
+		const before = opens;
+		await problem(await send(other, e), "STATE_EXPIRED", 410);
+		expect(opens).toBe(before);
+		const result = await Promise.all([
+			send(a, e),
+			send(a, { ...e, eventId: token() }),
+		]);
+		expect(result.map((r) => r.status).sort()).toEqual([200, 409]);
+		expect(opens - before).toBe(1);
+		await Promise.all(result.map((r) => r.text()));
+	});
+	it("default sort update becomes explicit while preserving empty filters; cap reason and unapplied preference", async () => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent()));
+		const changed = await success(
+			await send(
+				a,
+				update(first, {
+					op: "replace-required-sort",
+					before: [],
+					after: [{ field: "price", direction: "desc" }],
+				}),
+			),
+		);
+		expect(changed.controls.recordIds).toEqual([
+			"record-003",
+			"record-002",
+			"record-001",
+		]);
+		expect(changed.intent.constraints).toEqual([]);
+		const preferred = await success(
+			await send(
+				a,
+				update(changed, {
+					op: "replace-preferred-sort",
+					before: [],
+					after: [{ field: "price", direction: "asc" }],
+				}),
+			),
+		);
+		expect(
+			Object.values(preferred.surface.createSurface.dataModel.slots),
+		).toContain(
+			"未適用の優先条件: 商品価格 asc (conflicts-with-required-sort)",
+		);
+		const capped = await success(
+			await send(
+				a,
+				update(preferred, { op: "replace-max-items", before: null, after: 1 }),
+			),
+		);
+		expect(capped.controls.recordIds).toEqual(["record-003"]);
+		expect(
+			Object.values(capped.surface.createSurface.dataModel.slots),
+		).toContain("続き: あり（Domain応答） / 次ページ: 不可 / intent-cap");
 	});
 });

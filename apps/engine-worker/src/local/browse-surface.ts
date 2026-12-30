@@ -1,11 +1,11 @@
 import {
-	bytes,
 	type BrowsePresentation,
+	bytes,
 	typedEqual,
 } from "../../../../packages/core/src/browse/default-browse.ts";
 import {
-	requireDomain,
 	deepFreeze,
+	requireDomain,
 } from "../../../../packages/core/src/domain/registry.ts";
 import type { Scalar } from "../../../../packages/core/src/domain/resource.ts";
 import type { SurfaceChecks } from "./browse-contracts.ts";
@@ -56,14 +56,29 @@ function format(field: Field, value: Scalar | undefined) {
 }
 function headings(p: BrowsePresentation) {
 	const d = p.dataModel;
+	const sortText = (sort: typeof d.effectiveSort) =>
+		sort.length
+			? sort
+					.map(
+						(s) =>
+							`${display(d.fields[s.field].label)} ${s.direction === "asc" ? "昇順" : "降順"}`,
+					)
+					.join(" / ")
+			: "なし";
+	const conditions = d.constraints.map(
+		(c) =>
+			`${display(d.fields[c.field].label)} ${c.operator} ${(Array.isArray(c.value) ? c.value : [c.value]).map((v) => format(d.fields[c.field], v)).join(", ")}`,
+	);
+	if (d.requirements.maxItems !== undefined)
+		conditions.push(`最大 ${d.requirements.maxItems} 件`);
 	return [
 		"一覧",
 		`Domain: ${d.domainId}`,
 		`Resource: ${d.resourceId}`,
-		"条件: なし",
-		"必須並び順: なし",
-		"優先並び順: なし",
-		"未適用の優先条件: なし",
+		`条件: ${conditions.join(" / ") || "なし"}`,
+		`必須並び順: ${sortText(d.requirements.sort)}`,
+		`優先並び順: ${sortText(d.preferences.sort)}`,
+		`未適用の優先条件: ${d.unappliedPreferences.map((s) => `${display(d.fields[s.field].label)} ${s.direction} (${s.reason})`).join(" / ") || "なし"}`,
 		`実効並び順: ${[...d.effectiveSort.map((s) => `${display(d.fields[s.field].label)} ${s.direction === "asc" ? "昇順" : "降順"}`), "ID 昇順（同値時）"].join(" / ")}`,
 	];
 }
@@ -72,7 +87,7 @@ function scope(p: BrowsePresentation) {
 	return [
 		`取得範囲: offset ${d.scope.offset} / 件数 ${d.records.length} / limit ${d.scope.limit}`,
 		`collectionRevision: ${display(d.scope.collectionRevision)}`,
-		"続き: なし（Domain応答） / 次ページ: 不可 / end-of-collection",
+		`続き: ${d.scope.hasMore ? "あり" : "なし"}（Domain応答） / 次ページ: 不可 / ${d.scope.stopReason}`,
 	];
 }
 /** Fixed Column/Text projection with complete field order and no external data or actions. */

@@ -70,9 +70,13 @@ test("browser sends fresh default Events through Vite to real Engine and mock", 
 			else running.once("listening", resolve);
 		});
 		const ids: string[] = [];
+		const activeRefs: string[] = [];
 		page.on("request", (request) => {
-			if (request.url().endsWith("/v0.1/events"))
-				ids.push(request.postDataJSON().binding.viewId);
+			if (request.url().endsWith("/v0.1/events")) {
+				const b = request.postDataJSON().binding;
+				if (b.kind === "start") ids.push(b.viewId);
+				else activeRefs.push(b.stateRef);
+			}
 		});
 		await page.goto("/?live=1");
 		const status = page.getByRole("status");
@@ -86,13 +90,57 @@ test("browser sends fresh default Events through Vite to real Engine and mock", 
 		await expect(product).toBeVisible();
 		expect(opens).toBe(2);
 		expect(new Set(ids).size).toBe(2);
+		await page.getByLabel("条件項目").selectOption("price");
+		await page.getByLabel("比較条件").selectOption("lte");
+		await page.getByLabel("条件値").fill("100000");
+		await page
+			.getByRole("button", { name: "新しい検索（条件を置き換える）" })
+			.click();
+		await expect(
+			page.getByText("条件: 商品価格 lte 100000 JPY (一括)", { exact: true }),
+		).toBeVisible();
+		await expect(product).toHaveCount(0);
+		await expect(
+			page.getByText("商品名: Laptop 14", { exact: true }),
+		).toBeVisible();
+		expect(opens).toBe(3);
+		await page.getByLabel("優先並び順").selectOption("price");
+		await page.getByLabel("方向").selectOption("desc");
+		await page
+			.getByRole("button", { name: "並び順を変更（条件を維持）" })
+			.click();
+		await expect(
+			page.getByText("優先並び順: 商品価格 降順", { exact: true }),
+		).toBeVisible();
+		const names = await page.getByTestId("literal-text").allTextContents();
+		expect(names.filter((n) => n.startsWith("商品名:"))).toEqual([
+			"商品名: Laptop 15",
+			"商品名: Laptop 14",
+		]);
+		await expect(
+			page.getByText("条件: 商品価格 lte 100000 JPY (一括)", { exact: true }),
+		).toBeVisible();
+		expect(opens).toBe(4);
+		await page.getByLabel("条件項目").selectOption("price");
+		await page.getByLabel("比較条件").selectOption("lte");
+		await page.getByLabel("条件値").fill("100");
+		await page
+			.getByRole("button", { name: "新しい検索（条件を置き換える）" })
+			.click();
+		await expect(page.getByText("該当なし", { exact: true })).toBeVisible();
+		await expect(
+			page.getByText("商品名: Laptop 14", { exact: true }),
+		).toHaveCount(0);
+		expect(opens).toBe(5);
+		expect(activeRefs).toHaveLength(3);
+		expect(new Set(activeRefs).size).toBe(1);
 		failNext = true;
 		await button.click();
 		await expect(status).toHaveText(
 			"一覧を取得できませんでした。新しい一覧の取得を明示的に実行してください。",
 		);
 		await expect(product).toHaveCount(0);
-		expect(opens).toBe(3);
+		expect(opens).toBe(6);
 		expect(new Set(ids).size).toBe(3);
 	} finally {
 		if (server)
