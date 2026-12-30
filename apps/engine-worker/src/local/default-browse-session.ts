@@ -1,36 +1,50 @@
 // Explicit developer-only request-local vertical slice. Not the public Event entry.
 import { createHash, randomUUID } from "node:crypto";
 import {
+	type BrowseValidators,
 	bytes,
 	compileDefault,
+	type DefaultIntent,
 	generatePresentation,
+	type Proposal,
 	resolveDefault,
+	resolveExplicit,
+	typedEqual,
 	validateDefaultPlan,
 	validateDefaultResult,
 	validatePresentation,
-	type BrowseValidators,
 } from "../../../../packages/core/src/browse/default-browse.ts";
 import { requireDomain } from "../../../../packages/core/src/domain/registry.ts";
-import type { LocalMockReadSession } from "./mock-read-session.ts";
-import { buildBrowseSurface, validateBrowseSurface } from "./browse-surface.ts";
 import type { SurfaceChecks } from "./browse-contracts.ts";
+import { buildBrowseSurface, validateBrowseSurface } from "./browse-surface.ts";
+import { assertLocalList } from "./list-policy.ts";
+import type { LocalMockReadSession } from "./mock-read-session.ts";
+
 const digest = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
 export async function runDefaultBrowse(
 	session: LocalMockReadSession,
 	v: BrowseValidators,
 	surfaceChecks: SurfaceChecks,
 	id: () => string = () => randomUUID(),
+	proposal?: Proposal,
+	prior?: DefaultIntent,
 ) {
 	requireDomain(session.reads === 0, "OPERATION_NOT_ALLOWED");
 	const m = session.context,
 		policyRevision = "local-browse-read-001";
-	const intent = resolveDefault(
-		m,
-		session.snapshotDigest,
-		id(),
-		policyRevision,
-		v,
-	);
+	const intent = proposal
+		? resolveExplicit(
+				proposal,
+				m,
+				session.snapshotDigest,
+				id(),
+				policyRevision,
+				v,
+			)
+		: resolveDefault(m, session.snapshotDigest, id(), policyRevision, v);
+	assertLocalList(m, intent.resourceId, intent.intentId);
+	if (prior)
+		requireDomain(typedEqual(prior.context, intent.context), "CONTEXT_CHANGED");
 	const candidate = compileDefault(intent, m);
 	const plan = validateDefaultPlan(
 		bytes(candidate),
