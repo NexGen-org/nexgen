@@ -1,17 +1,19 @@
-// M1-03 first slice: default browse only. Protocol and platform independent.
+// Deterministic local list pipeline (default and explicit browse/search).
 // No external I/O, event acceptance, arbitrary candidate execution or state authority.
 import type { ValidateFunction } from "ajv";
 import { parseBoundedIntegerJson } from "../bounded-integer-json.ts";
 import type {
+	DataSchema,
 	IntentDefinition,
 	Semantics,
 	ValidatedManifest,
 } from "../domain/manifest.ts";
 import { deepFreeze, requireDomain } from "../domain/registry.ts";
 import {
-	type ResourceQuery,
 	type QueryResult,
+	type ResourceQuery,
 	type ResourceResult,
+	type Scalar,
 	validateQuery,
 	validateQueryResult,
 } from "../domain/resource.ts";
@@ -27,20 +29,47 @@ type Context = {
 	semanticRevision: string;
 	policyRevision: string;
 };
-export type DefaultIntent = {
-	specVersion: "0.1.0";
-	source: "default";
-	revision: string;
-	context: Context;
+export type Predicate = ResourceQuery["filters"][number] & {
+	semantic: {
+		kind: string;
+		currency?: string;
+		basis?: string;
+		scale?: number;
+		unit?: string;
+	};
+};
+export type Proposal = {
 	domainId: string;
 	resourceId: string;
 	intentId: string;
-	goal: "browse";
+	goal: "browse" | "search";
 	recordIds: [];
-	constraints: [];
-	requirements: { sort: [] };
-	preferences: { sort: [] };
-	unappliedPreferences: [];
+	constraints: Predicate[];
+	requirements: { sort: Sort; maxItems?: number };
+	preferences: { sort: Sort };
+};
+export type Unapplied = Sort[number] & {
+	reason: "not-supported" | "conflicts-with-required-sort" | "sort-budget";
+};
+export type DefaultIntent = Proposal & {
+	specVersion: "0.1.0";
+	source: "default" | "explicit";
+	revision: string;
+	context: Context;
+	unappliedPreferences: Unapplied[];
+};
+export type IntentUpdate = {
+	baseRevision: string;
+	change:
+		| { op: "add"; after: Predicate }
+		| { op: "remove"; before: Predicate }
+		| { op: "replace"; before: Predicate; after: Predicate }
+		| {
+				op: "replace-required-sort" | "replace-preferred-sort";
+				before: Sort;
+				after: Sort;
+		  }
+		| { op: "replace-max-items"; before: number | null; after: number | null };
 };
 type Candidate = {
 	operations: [{ id: string; type: "resource.query"; request: ResourceQuery }];
@@ -60,14 +89,14 @@ type Scope = {
 	limit: number;
 	offset: 0;
 	collectionRevision: string;
-	hasMore: false;
+	hasMore: boolean;
 	continuationAllowed: false;
-	stopReason: "end-of-collection";
+	stopReason: "end-of-collection" | "intent-cap";
 };
 export type BrowseResult = Binding & {
 	records: ResourceResult[];
 	scope: Scope;
-	unappliedPreferences: [];
+	unappliedPreferences: Unapplied[];
 };
 export type BrowsePresentation = {
 	specVersion: "0.1.0";
@@ -87,10 +116,10 @@ export type BrowsePresentation = {
 		fields: Semantics["fields"];
 		records: ResourceResult[];
 		scope: Scope;
-		constraints: [];
-		requirements: { sort: [] };
-		preferences: { sort: [] };
-		unappliedPreferences: [];
+		constraints: Predicate[];
+		requirements: Proposal["requirements"];
+		preferences: Proposal["preferences"];
+		unappliedPreferences: Unapplied[];
 		effectiveSort: Sort;
 	};
 };
@@ -188,23 +217,255 @@ export function resolveDefault(
 	requireDomain(v.resolved(intent), "INTENT_INVALID");
 	return deepFreeze(intent);
 }
+// Resolve an exact declared query goal. No proposal grants access or changes the route.
+function listDeclaration(m: ValidatedManifest, p: Proposal) {
+	const d = m.manifest.intents.find(
+		(x) => x.id === p.intentId && x.resourceId === p.resourceId,
+	);
+	requireDomain(
+		d &&
+			m.executableIntentIds.includes(d.id) &&
+			d.operation === "resource.query" &&
+			p.domainId === m.manifest.domainId,
+		"OPERATION_NOT_ALLOWED",
+	);
+	const definition = d.definition as IntentDefinition;
+	const r = m.manifest.resources.find((x) => x.id === p.resourceId);
+	requireDomain(
+		r &&
+			definition.goal === p.goal &&
+			["browse", "search"].includes(p.goal) &&
+			p.recordIds.length === 0 &&
+			definition.defaultLimit !== undefined &&
+			definition.defaultSort !== undefined &&
+			m.effectiveOperations.some(
+				(o) => o.resourceId === r.id && o.operation === "resource.query",
+			),
+		"unsupported-goal",
+	);
+	return { definition, r };
+}
+export function proposalOf(i: DefaultIntent): Proposal {
+	const {
+		specVersion: _s,
+		source: _source,
+		revision: _rev,
+		context: _ctx,
+		unappliedPreferences: _notices,
+		...p
+	} = i;
+	return p;
+}
+export function semanticSignature(field: Semantics["fields"][string]) {
+	const { label: _label, role: _role, ...semantic } = field;
+	return semantic;
+}
+function validSort(sort: Sort) {
+	return new Set(sort.map((s) => s.field)).size === sort.length;
+}
+function resolveSort(
+	p: Proposal,
+	definition: IntentDefinition,
+	fields: Semantics["fields"],
+) {
+	requireDomain(
+		validSort(p.requirements.sort) &&
+			validSort(p.preferences.sort) &&
+			p.requirements.sort.every((s) =>
+				definition.allowedSort.includes(s.field),
+			),
+		"unsupported-constraint",
+	);
+	const sort = structuredClone(p.requirements.sort),
+		notices: Unapplied[] = [];
+	for (const pref of p.preferences.sort) {
+		requireDomain(Object.hasOwn(fields, pref.field), "unsupported-constraint");
+		const prior = sort.find((s) => s.field === pref.field);
+		if (prior) {
+			if (prior.direction !== pref.direction)
+				notices.push({ ...pref, reason: "conflicts-with-required-sort" });
+		} else if (!definition.allowedSort.includes(pref.field))
+			notices.push({ ...pref, reason: "not-supported" });
+		else if (sort.length >= 2) notices.push({ ...pref, reason: "sort-budget" });
+		else sort.push(pref);
+	}
+	return {
+		sort: sort.length ? sort : structuredClone(definition.defaultSort ?? []),
+		notices,
+	};
+}
+// Prove contradictions decidable from finite equality/in/enum sets or integer intervals.
+function consistent(p: Proposal, schema: DataSchema) {
+	for (const field of new Set(p.constraints.map((c) => c.field))) {
+		const prop = schema.properties[field],
+			predicates = p.constraints.filter((c) => c.field === field);
+		let choices: Scalar[] | undefined = prop.enum?.slice();
+		let min = BigInt(prop.minimum ?? Number.MIN_SAFE_INTEGER),
+			max = BigInt(prop.maximum ?? Number.MAX_SAFE_INTEGER);
+		for (const c of predicates) {
+			if (c.operator === "eq" || c.operator === "in") {
+				const values = Array.isArray(c.value) ? c.value : [c.value];
+				choices =
+					choices === undefined
+						? values.slice()
+						: choices.filter((v) => values.includes(v));
+			}
+			if (typeof c.value === "number") {
+				const n = BigInt(c.value);
+				if (c.operator === "gt" && n + 1n > min) min = n + 1n;
+				if (c.operator === "gte" && n > min) min = n;
+				if (c.operator === "lt" && n - 1n < max) max = n - 1n;
+				if (c.operator === "lte" && n < max) max = n;
+			}
+		}
+		requireDomain(min <= max, "constraint-conflict");
+		if (choices !== undefined)
+			requireDomain(
+				choices.some(
+					(v) =>
+						(typeof v !== "number" || (BigInt(v) >= min && BigInt(v) <= max)) &&
+						predicates.every(
+							(c) =>
+								c.operator !== "contains" ||
+								(typeof v === "string" &&
+									typeof c.value === "string" &&
+									v.includes(c.value)),
+						),
+				),
+				"constraint-conflict",
+			);
+	}
+}
+function queryFor(
+	p: Proposal,
+	m: ValidatedManifest,
+): { query: ResourceQuery; notices: Unapplied[] } {
+	const { definition, r } = listDeclaration(m, p);
+	const fields = (m.manifest.semantics[r.semanticsId].definition as Semantics)
+		.fields;
+	requireDomain(
+		p.constraints.every(
+			(c) =>
+				Object.hasOwn(fields, c.field) &&
+				Object.hasOwn(definition.allowedFilters, c.field) &&
+				definition.allowedFilters[c.field].includes(c.operator) &&
+				typedEqual(c.semantic, semanticSignature(fields[c.field])),
+		),
+		"unsupported-constraint",
+	);
+	const { sort, notices } = resolveSort(p, definition, fields);
+	return {
+		query: {
+			domainId: p.domainId,
+			resourceId: p.resourceId,
+			filters: p.constraints.map(({ semantic: _semantic, ...c }) => c),
+			sort,
+			pagination: {
+				offset: 0,
+				limit: Math.min(
+					definition.defaultLimit ?? 0,
+					p.requirements.maxItems ?? 50,
+				),
+			},
+		},
+		notices,
+	};
+}
+export function resolveExplicit(
+	p: Proposal,
+	m: ValidatedManifest,
+	snapshotDigest: string,
+	revision: string,
+	policyRevision: string,
+	v: BrowseValidators,
+): DefaultIntent {
+	const { r } = listDeclaration(m, p);
+	const { query, notices } = queryFor(p, m);
+	const i: DefaultIntent = {
+		...structuredClone(p),
+		specVersion: "0.1.0",
+		source: "explicit",
+		revision,
+		context: {
+			registryRevision: m.registryRevision,
+			manifestRevision: m.manifest.revision,
+			snapshotDigest,
+			schemaId: r.schemaId,
+			schemaVersion: m.manifest.schemas[r.schemaId].version,
+			semanticsId: r.semanticsId,
+			semanticRevision: m.manifest.semantics[r.semanticsId].revision,
+			policyRevision,
+		},
+		unappliedPreferences: notices,
+	};
+	requireDomain(v.resolved(i), "invalid-input");
+	try {
+		validateQuery(bytes(query), m, v.query);
+	} catch {
+		requireDomain(false, "unsupported-constraint");
+	}
+	consistent(p, m.manifest.schemas[r.schemaId].definition as DataSchema);
+	return deepFreeze(i);
+}
+export function applyIntentUpdate(
+	prior: DefaultIntent,
+	patch: IntentUpdate,
+): Proposal {
+	requireDomain(patch.baseRevision === prior.revision, "STATE_CONFLICT");
+	const p = structuredClone(proposalOf(prior)),
+		c = patch.change;
+	switch (c.op) {
+		case "add":
+			requireDomain(
+				!p.constraints.some((x) => typedEqual(x, c.after)),
+				"invalid-input",
+			);
+			p.constraints.push(c.after);
+			break;
+		case "remove":
+		case "replace": {
+			const pos = p.constraints.findIndex((x) => typedEqual(x, c.before));
+			requireDomain(pos >= 0, "STATE_CONFLICT");
+			if (c.op === "remove") p.constraints.splice(pos, 1);
+			else {
+				requireDomain(
+					!p.constraints.some((x) => typedEqual(x, c.after)),
+					"invalid-input",
+				);
+				p.constraints[pos] = c.after;
+			}
+			break;
+		}
+		case "replace-required-sort":
+		case "replace-preferred-sort": {
+			const target =
+				c.op === "replace-required-sort" ? p.requirements : p.preferences;
+			requireDomain(typedEqual(target.sort, c.before), "STATE_CONFLICT");
+			target.sort = c.after;
+			break;
+		}
+		case "replace-max-items":
+			requireDomain(
+				(p.requirements.maxItems ?? null) === c.before,
+				"STATE_CONFLICT",
+			);
+			if (c.after === null) delete p.requirements.maxItems;
+			else p.requirements.maxItems = c.after;
+			break;
+	}
+	requireDomain(!typedEqual(p, proposalOf(prior)), "invalid-input");
+	return p;
+}
 export function compileDefault(
 	intent: DefaultIntent,
 	m: ValidatedManifest,
 ): Candidate {
-	const { definition } = declaration(m);
 	return {
 		operations: [
 			{
 				id: "op-001",
 				type: "resource.query",
-				request: {
-					domainId: intent.domainId,
-					resourceId: intent.resourceId,
-					filters: [],
-					sort: structuredClone(definition.defaultSort ?? []),
-					pagination: { limit: definition.defaultLimit ?? 0, offset: 0 },
-				},
+				request: queryFor(intent, m).query,
 			},
 		],
 	};
@@ -220,13 +481,17 @@ export function validateDefaultPlan(
 	digest: (data: Uint8Array) => string,
 	v: BrowseValidators,
 ): BrowsePlan {
-	const expected = resolveDefault(
-		m,
-		snapshotDigest,
-		intent.revision,
-		policyRevision,
-		v,
-	);
+	const expected =
+		intent.source === "default"
+			? resolveDefault(m, snapshotDigest, intent.revision, policyRevision, v)
+			: resolveExplicit(
+					proposalOf(intent),
+					m,
+					snapshotDigest,
+					intent.revision,
+					policyRevision,
+					v,
+				);
 	requireDomain(typedEqual(intent, expected), "CONTEXT_CHANGED");
 	const parsed = parseBoundedIntegerJson(raw);
 	requireDomain(
@@ -234,15 +499,15 @@ export function validateDefaultPlan(
 		"PLAN_INVALID",
 	);
 	const op = parsed.operations[0];
-	const { definition } = declaration(m);
+	const expectedQuery = queryFor(expected, m).query;
 	requireDomain(op.type === "resource.query", "PLAN_INVALID");
 	const q = validateQuery(bytes(op.request), m, v.query);
 	requireDomain(
 		q.domainId === intent.domainId &&
 			q.resourceId === intent.resourceId &&
-			q.filters.length === 0 &&
-			typedEqual(q.sort, definition.defaultSort) &&
-			q.pagination.limit === definition.defaultLimit &&
+			typedEqual(q.filters, expectedQuery.filters) &&
+			typedEqual(q.sort, expectedQuery.sort) &&
+			q.pagination.limit === expectedQuery.pagination.limit &&
 			q.pagination.offset === 0 &&
 			!Object.hasOwn(q.pagination, "collectionRevision"),
 		"PLAN_SEMANTIC_MISMATCH",
@@ -309,14 +574,7 @@ export function validateDefaultResult(
 			res.results[0].type === "resource.query",
 		"RESOURCE_RESULT_INVALID",
 	);
-	const { definition } = declaration(m);
-	const q: ResourceQuery = {
-		domainId: intent.domainId,
-		resourceId: intent.resourceId,
-		filters: [],
-		sort: structuredClone(definition.defaultSort ?? []),
-		pagination: { limit: definition.defaultLimit ?? 0, offset: 0 },
-	};
+	const q = queryFor(intent, m).query;
 	const checked = validateQueryResult(
 		bytes(res.results[0].response),
 		m,
@@ -324,7 +582,13 @@ export function validateDefaultResult(
 		v.queryResult,
 	);
 	// No state/continuation is wired yet: fail explicitly on a partial page rather than fabricate a stop reason.
-	requireDomain(!checked.page.hasMore, "CONTINUATION_NOT_IMPLEMENTED");
+	const cap = intent.requirements.maxItems;
+	const capped =
+		cap !== undefined && cap - checked.items.length < checked.page.limit;
+	requireDomain(
+		!checked.page.hasMore || capped,
+		"CONTINUATION_NOT_IMPLEMENTED",
+	);
 	const { items, page, collectionRevision, ...header } = checked;
 	const result: BrowseResult = {
 		...binding(plan),
@@ -334,11 +598,11 @@ export function validateDefaultResult(
 			offset: 0,
 			limit: page.limit,
 			collectionRevision,
-			hasMore: false,
+			hasMore: page.hasMore,
 			continuationAllowed: false,
-			stopReason: "end-of-collection",
+			stopReason: page.hasMore ? "intent-cap" : "end-of-collection",
 		},
-		unappliedPreferences: [],
+		unappliedPreferences: structuredClone(intent.unappliedPreferences),
 	};
 	requireDomain(v.result(result), "RESOURCE_RESULT_INVALID");
 	return deepFreeze(result);
@@ -357,7 +621,7 @@ export function generatePresentation(
 	m: ValidatedManifest,
 	ids: { presentationId: string; dataId: string },
 ): BrowsePresentation {
-	const { r } = declaration(m);
+	const { r } = listDeclaration(m, intent);
 	const fields = (m.manifest.semantics[r.semanticsId].definition as Semantics)
 		.fields;
 	return {
@@ -378,10 +642,10 @@ export function generatePresentation(
 			fields: structuredClone(fields),
 			records: structuredClone(result.records),
 			scope: structuredClone(result.scope),
-			constraints: [],
-			requirements: { sort: [] },
-			preferences: { sort: [] },
-			unappliedPreferences: [],
+			constraints: structuredClone(intent.constraints),
+			requirements: structuredClone(intent.requirements),
+			preferences: structuredClone(intent.preferences),
+			unappliedPreferences: structuredClone(result.unappliedPreferences),
 			effectiveSort: structuredClone(plan.operations[0].request.sort),
 		},
 	};
@@ -398,7 +662,7 @@ export function validatePresentation(
 	requireDomain(v.presentation(raw), "PRESENTATION_INVALID");
 	const p = raw,
 		d = p.dataModel;
-	const { r } = declaration(m),
+	const { r } = listDeclaration(m, intent),
 		fields = (m.manifest.semantics[r.semanticsId].definition as Semantics)
 			.fields;
 	const primary = Object.keys(fields).filter(
