@@ -72,6 +72,8 @@ exit
 docker compose -f compose.yaml -f compose.dev.yaml stop dev
 ```
 
+以前のroot実行の開発コンテナで作成した `dev_node_modules` Volumeが残っていて Vite などが EACCES になる場合、開発コンテナだけを停止・削除して `docker volume rm nexgen-local_dev_node_modules` で再取得可能な依存関係Volumeだけを削除し、上記の起動とpnpm installを再実行する。Engine・契約Volume・ソースは削除しない。
+
 開発用は非root実行、host loopbackのみ公開。開発時の依存取得・契約取得にはネットワークが必要で、ブリッジはegress隔離を保証しない。旧資格情報、クラウド、DB、実モデルは不要。Docker base imageはEngineと同じdigestに固定し、apt依存パッケージは個別pinしていない。開発コンテナはデプロイ対象外。
 
 ## 実装計画
