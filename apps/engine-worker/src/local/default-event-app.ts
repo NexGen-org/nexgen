@@ -1,18 +1,19 @@
 // Local loopback-only, opt-in same-origin default-browse Event boundary.
-// No production auth, mutation, AI, active events or automatic replay.
-import { Hono } from "hono";
+// No production auth, mutation, AI, navigation, continuation or automatic replay.
+
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
-import {
-	bytes,
-	typedEqual,
-	type BrowseValidators,
-	type DefaultIntent,
-} from "../../../../packages/core/src/browse/default-browse.ts";
+import { Hono } from "hono";
 import { parseBoundedIntegerJson } from "../../../../packages/core/src/bounded-integer-json.ts";
 import {
-	DomainValidationError,
-	requireDomain,
-} from "../../../../packages/core/src/domain/registry.ts";
+	applyIntentUpdate,
+	type BrowseValidators,
+	bytes,
+	type DefaultIntent,
+	type IntentUpdate,
+	type Proposal,
+	proposalOf,
+	typedEqual,
+} from "../../../../packages/core/src/browse/default-browse.ts";
 import type {
 	DataSchema,
 	IntentDefinition,
@@ -20,18 +21,28 @@ import type {
 	ValidatedManifest,
 } from "../../../../packages/core/src/domain/manifest.ts";
 import {
+	DomainValidationError,
+	requireDomain,
+} from "../../../../packages/core/src/domain/registry.ts";
+import {
 	EVENT_BYTES,
 	EVENT_RESPONSE_BYTES,
+	isOpaqueId,
 	LOCAL_READ_PROFILE,
 	SURFACE_BYTES,
-	isOpaqueId,
 } from "../../../../packages/core/src/event/profile.ts";
-import type { EventChecks, ErrorMapping } from "./event-contracts.ts";
-import type { LocalMockReadSession } from "./mock-read-session.ts";
-import { runDefaultBrowse } from "./default-browse-session.ts";
 import type { SurfaceChecks } from "./browse-contracts.ts";
+import { runDefaultBrowse } from "./default-browse-session.ts";
+import type { ErrorMapping, EventChecks } from "./event-contracts.ts";
+import { localListDeclarations } from "./list-policy.ts";
+import type { LocalMockReadSession } from "./mock-read-session.ts";
 
 const cookieName = "nexgen_local_owner";
+// Conservative process-wide caps, in addition to the per-owner/per-view contract limits.
+// 64 * 48 KiB accepted metadata + 4096 * <=128-byte IDs + bounded owner/view overhead.
+const MAX_LOCAL_VIEWS = 64,
+	MAX_LOCAL_EVENT_IDS = 4096,
+	MAX_ACCEPTED_BYTES = 49152;
 const token = () => randomBytes(24).toString("base64url");
 const epoch = () => Math.floor(Date.now() / 1000);
 const fail = (code: string): never => {
@@ -40,12 +51,13 @@ const fail = (code: string): never => {
 const obj = (v: unknown): v is Record<string, unknown> =>
 	typeof v === "object" && v !== null && !Array.isArray(v);
 type View = {
-	eventId: string;
+	eventIds: Set<string>;
 	stateRef: string;
 	revision: string;
 	phase: "reserved" | "ready" | "failed";
 	deadline: number;
 	expiresAt: number;
+	absolute: number;
 	accepted?: {
 		intent: DefaultIntent;
 		presentationId: string;
@@ -80,22 +92,32 @@ type Options = {
 	surface: SurfaceChecks;
 	open: (domainId: string, deadline: number) => Promise<LocalMockReadSession>;
 };
-type DefaultEvent = {
-	eventId: string;
-	type: "intent.default";
-	binding: { kind: "start"; viewId: string };
-	payload: { kind: "default"; domainId: string };
+type Start = { kind: "start"; viewId: string };
+type Active = {
+	kind: "active";
+	stateRef: string;
+	baseRevision: string;
+	presentationId: string;
 };
-type PublicIntent = {
-	domainId: string;
-	resourceId: string;
-	intentId: string;
-	goal: "browse";
-	recordIds: [];
-	constraints: [];
-	requirements: { sort: [] };
-	preferences: { sort: [] };
-};
+type ListEvent =
+	| {
+			eventId: string;
+			type: "intent.default";
+			binding: Start;
+			payload: { kind: "default"; domainId: string };
+	  }
+	| {
+			eventId: string;
+			type: "intent.submit";
+			binding: Start | Active;
+			payload: { kind: "structured"; proposal: Proposal };
+	  }
+	| {
+			eventId: string;
+			type: "intent.update";
+			binding: Active;
+			payload: IntentUpdate;
+	  };
 
 function ownerCookie(header: string | undefined): string | undefined {
 	const entries = (header ?? "")
@@ -169,29 +191,13 @@ async function decode(req: Request, deadline: number): Promise<unknown> {
 		void reader.cancel().catch(() => {});
 	}
 }
-function intentProjection(i: DefaultIntent): PublicIntent {
-	return {
-		domainId: i.domainId,
-		resourceId: i.resourceId,
-		intentId: i.intentId,
-		goal: i.goal,
-		recordIds: [],
-		constraints: [],
-		requirements: { sort: [] },
-		preferences: { sort: [] },
-	};
+function intentProjection(i: DefaultIntent): Proposal {
+	return proposalOf(i);
 }
-// This endpoint authorizes only the declared default browse; no search/detail/compare
-// or explicit sorting is exposed until those events have real validated handlers.
+// Only implemented, permitted same-resource list declarations; labels are plain data.
 function interactionProjection(m: ValidatedManifest, i: DefaultIntent) {
 	const r = m.manifest.resources.find((x) => x.id === i.resourceId);
-	const declaration = m.manifest.intents.find(
-		(x) => x.id === i.intentId && x.resourceId === i.resourceId,
-	);
-	requireDomain(
-		r && declaration && m.executableIntentIds.includes(declaration.id),
-		"OPERATION_NOT_ALLOWED",
-	);
+	requireDomain(r, "OPERATION_NOT_ALLOWED");
 	const schema = m.manifest.schemas[r.schemaId].definition as DataSchema;
 	const sem = m.manifest.semantics[r.semanticsId].definition as Semantics;
 	const fields = Object.fromEntries(
@@ -200,22 +206,21 @@ function interactionProjection(m: ValidatedManifest, i: DefaultIntent) {
 			{ dataSchema, semantic: sem.fields[id] },
 		]),
 	);
-	const d = declaration.definition as IntentDefinition;
-	requireDomain(d.goal === "browse", "OPERATION_NOT_ALLOWED");
-	return {
-		domainId: i.domainId,
-		resourceId: i.resourceId,
-		fields,
-		intents: [
-			{
-				intentId: i.intentId,
-				goal: d.goal,
-				label: d.label,
-				filterable: {},
-				sortable: [],
-			},
-		],
-	};
+	const intents = localListDeclarations(m, r.id).map((d) => {
+		const def = d.definition as IntentDefinition;
+		return {
+			intentId: d.id,
+			goal: def.goal,
+			label: def.label,
+			filterable: def.allowedFilters,
+			sortable: def.allowedSort,
+		};
+	});
+	requireDomain(
+		intents.some((d) => d.intentId === i.intentId),
+		"OPERATION_NOT_ALLOWED",
+	);
+	return { domainId: i.domainId, resourceId: i.resourceId, fields, intents };
 }
 function json(body: unknown, status = 200, extra: Record<string, string> = {}) {
 	return new Response(JSON.stringify(body), {
@@ -250,7 +255,7 @@ export function createDefaultEventApp(opts: Options) {
 					(v.phase === "reserved" && performance.now() >= v.deadline)
 				) {
 					v.phase = "failed";
-					delete v.accepted;
+					if (v.expiresAt <= now) delete v.accepted;
 				}
 			}
 		}
@@ -284,7 +289,7 @@ export function createDefaultEventApp(opts: Options) {
 	};
 	const app = new Hono();
 	app.get("/healthz", () =>
-		json({ status: "ok", environment: "local", phase: "M1-03-default-events" }),
+		json({ status: "ok", environment: "local", phase: "M1-04-list-events" }),
 	);
 	app.post("/v0.1/session", async (c) => {
 		const requestId = randomUUID(),
@@ -351,17 +356,66 @@ export function createDefaultEventApp(opts: Options) {
 			if (!o || o.absolute <= epoch()) return fail("STATE_EXPIRED");
 			if (!equalToken(c.req.header("x-nexgen-csrf"), o.csrf))
 				fail("OPERATION_NOT_ALLOWED");
-			// All non-default events are well-formed but not yet enabled. No state or I/O.
-			const e = raw as DefaultEvent;
-			if (e.type !== "intent.default") fail("OPERATION_NOT_ALLOWED");
-			if (e.payload.domainId !== "shop.example.com")
-				fail("OPERATION_NOT_ALLOWED");
+			// Strict schema above; only implemented paths may reserve work.
+			const e = raw as ListEvent;
 			if (
-				o.views.has(e.binding.viewId) ||
-				[...o.views.values()].some((v) => v.eventId === e.eventId)
+				!["intent.default", "intent.submit", "intent.update"].includes(
+					e.type,
+				) ||
+				!["start", "active"].includes(e.binding.kind)
 			)
+				fail("OPERATION_NOT_ALLOWED");
+			const binding = e.binding;
+			let key: string,
+				prior: DefaultIntent | undefined,
+				proposal: Proposal | undefined,
+				existing: View | undefined;
+			if (binding.kind === "start") {
+				key = binding.viewId;
+				if (o.views.has(key)) fail("STATE_CONFLICT");
+				if (o.views.size >= 32) fail("RESTART_REQUIRED");
+			} else {
+				const found = [...o.views].find(
+					([, v]) => v.stateRef === binding.stateRef,
+				);
+				if (!found || found[1].expiresAt <= epoch())
+					return fail("STATE_EXPIRED");
+				[key, existing] = found;
+				if (
+					existing.phase !== "ready" ||
+					!existing.accepted ||
+					existing.revision !== binding.baseRevision ||
+					existing.accepted.presentationId !== binding.presentationId
+				)
+					return fail("STATE_CONFLICT");
+				if (existing.eventIds.size >= 512) fail("RESTART_REQUIRED");
+				prior = existing.accepted.intent;
+			}
+			let totalViews = 0,
+				totalIds = 0;
+			for (const scope of owners.values()) {
+				totalViews += scope.views.size;
+				for (const v of scope.views.values()) totalIds += v.eventIds.size;
+			}
+			if (
+				(!existing && totalViews >= MAX_LOCAL_VIEWS) ||
+				totalIds >= MAX_LOCAL_EVENT_IDS
+			)
+				fail("RESTART_REQUIRED");
+			if ([...o.views.values()].some((v) => v.eventIds.has(e.eventId)))
 				fail("STATE_CONFLICT");
-			if (o.views.size >= 32) fail("RESTART_REQUIRED");
+			if (e.type === "intent.submit") {
+				proposal = e.payload.proposal;
+				if (!["browse", "search"].includes(proposal.goal))
+					fail("OPERATION_NOT_ALLOWED");
+			}
+			if (e.type === "intent.update") {
+				if (!prior) return fail("STATE_CONFLICT");
+				proposal = applyIntentUpdate(prior, e.payload);
+			}
+			const domain =
+				e.type === "intent.default" ? e.payload.domainId : proposal?.domainId;
+			if (domain !== "shop.example.com") return fail("OPERATION_NOT_ALLOWED");
 			if (o.window + 60 <= epoch()) {
 				o.window = epoch();
 				o.attempts = 0;
@@ -369,21 +423,35 @@ export function createDefaultEventApp(opts: Options) {
 			if (++o.attempts > 16 || inflight >= 4) fail("RATE_LIMIT_EXCEEDED");
 			if (o.busy) fail("STATE_CONFLICT");
 			if (performance.now() >= deadline) fail("EXECUTION_BUDGET_EXCEEDED");
-			// Synchronous reservation before the first await/Manifest request. Tombstone remains on failure.
+			// Synchronous CAS consumes event and invalidates old presentation before first await.
 			owner = o;
-			view = {
-				eventId: e.eventId,
+			const absolute =
+				existing?.absolute ?? Math.min(epoch() + 3600, o.absolute);
+			view = existing ?? {
+				eventIds: new Set<string>(),
 				stateRef: token(),
-				revision: randomUUID(),
+				revision: "",
 				phase: "reserved",
 				deadline,
-				expiresAt: Math.min(epoch() + 900, o.absolute),
+				absolute,
+				expiresAt: Math.min(epoch() + 900, absolute),
 			};
-			o.views.set(e.binding.viewId, view);
+			view.eventIds.add(e.eventId);
+			view.revision = randomUUID();
+			view.phase = "reserved";
+			view.deadline = deadline;
+			o.views.set(key, view);
 			o.busy = true;
 			inflight++;
-			const session = await opts.open(e.payload.domainId, deadline);
-			const r = await runDefaultBrowse(session, opts.browse, opts.surface);
+			const session = await opts.open(domain, deadline);
+			const r = await runDefaultBrowse(
+				session,
+				opts.browse,
+				opts.surface,
+				() => randomUUID(),
+				proposal,
+				e.type === "intent.update" ? prior : undefined,
+			);
 			const m = session.context,
 				intent = intentProjection(r.intent),
 				interaction = interactionProjection(m, r.intent);
@@ -395,7 +463,7 @@ export function createDefaultEventApp(opts: Options) {
 			const state = {
 				stateRef: view.stateRef,
 				revision: view.revision,
-				expiresAt: Math.min(epoch() + 900, o.absolute),
+				expiresAt: Math.min(epoch() + 900, view.absolute),
 			};
 			const surface = r.surface;
 			const envelope = {
@@ -438,28 +506,33 @@ export function createDefaultEventApp(opts: Options) {
 			requireDomain(
 				owner === o &&
 					owners.get(id ?? "") === o &&
-					o.views.get(e.binding.viewId) === view &&
+					o.views.get(key) === view &&
 					view.phase === "reserved" &&
 					performance.now() < deadline &&
 					view.expiresAt > epoch() &&
 					o.absolute > epoch(),
 				"STATE_CONFLICT",
 			);
-			view.phase = "ready";
-			view.expiresAt = state.expiresAt;
 			// Minimal authoritative metadata only. No raw record values, Plan or UI surface retained.
-			view.accepted = {
+			const accepted = {
 				intent: r.intent,
 				presentationId: envelope.presentationId,
 				recordIds: controls.recordIds,
 				scope: r.result.scope,
 				query: r.plan.operations[0].request,
 			};
+			requireDomain(
+				bytes(accepted).length <= MAX_ACCEPTED_BYTES,
+				"EXECUTION_BUDGET_EXCEEDED",
+			);
+			view.accepted = accepted;
+			view.phase = "ready";
+			view.expiresAt = state.expiresAt;
 			return json(envelope);
 		} catch (e) {
 			if (view) {
 				view.phase = "failed";
-				delete view.accepted;
+				// Keep last accepted normalized intent metadata only; presentation is no longer eligible.
 			}
 			return problem(
 				performance.now() >= deadline
