@@ -120,7 +120,20 @@ docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec
 docker compose -f compose.yaml -f compose.dev.yaml exec dev corepack pnpm exec vite --config tests/spikes/vite.config.ts --host 0.0.0.0
 ```
 
-ブラウザから初回一覧を要求し、Engineが独立モックAPIを読み取り、検証済みA2UIを返す。「新しい一覧を取得」で明示的に新規viewを生成する。検索・詳細・継続・再同期は非対応。従来の `?browse` は検証スナップショットのまま。Event Engineはdev名前空間のloopbackのみ、既存Engineの8787は変更なし。Local HTTPのセッションは本番認証ではない。dev再作成の前に event と mock を停止・削除する。
+ブラウザから初回一覧を要求し、Engineが独立モックAPIを読み取り、検証済みA2UIを返す。「新しい一覧を取得」で明示的に新規viewを生成する。M1-04では検索・条件追加/削除・優先並び順変更が可能。詳細・比較・継続・再同期は非対応。従来の `?browse` は検証スナップショットのまま。Event Engineはdev名前空間のloopbackのみ、既存Engineの8787は変更なし。Local HTTPのセッションは本番認証ではない。dev再作成の前に event と mock を停止・削除する。
+
+### M1-04 構造化検索・条件維持（開発検証）
+
+同じ `?live` を開く。Manifestから得た検索項目（商品名・価格・在庫）と演算子を選択し、例として「商品価格 (JPY, 一括)」「以下」「100000」を入力して「新しい検索（条件を置き換える）」を押す。Laptop 14 / Laptop 15 の2件。優先並び順を商品価格・降順として「並び順を変更（条件を維持）」を押すと、Laptop 15 / Laptop 14 となり10万円以下の条件は維持される。100円以下の新しい検索は0件の正常応答。条件追加/削除も明示的な revision 付き更新。画面のフォームは限定された信頼済み Client shell であり、汎用フォーム・生成UI操作・自然言語入力は非対応。Eventプロセスを再起動すると状態が消えるため明示的に新しい一覧を取得する。
+
+既存の開発コンテナを再構築する必要はない。コード更新後に Event Engine を再起動する:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml restart event
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec dev node --experimental-strip-types tests/examples/local-event-smoke.ts
+```
+
+詳細: [M1-04 evidence](docs/poc/m1-04-evidence.md)。
 
 ## 実装計画
 - [Event / Error / State実装方針](docs/poc/event-state.md)
