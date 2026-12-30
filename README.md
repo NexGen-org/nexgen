@@ -34,9 +34,10 @@ docker compose down
 
 Node.js、pnpm、Pythonをホストに入れずに実行するための任意の開発用Composeです。Engineの通常起動は変更しません。ソースはホストで編集し、コンテナに読み取り専用で共有します。依存関係・固定契約・ビルド結果は個別のDocker Volumeに格納します。
 
-リポジトリ直下で実行:
+リポジトリ直下で実行（読み取り専用のソースマウント内に、Volumeのマウント先を事前作成する）:
 
 ```sh
+mkdir -p node_modules .contracts dist
 docker compose -f compose.yaml -f compose.dev.yaml up -d --build dev
 docker compose -f compose.yaml -f compose.dev.yaml exec dev bash
 ```
