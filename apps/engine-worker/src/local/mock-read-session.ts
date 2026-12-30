@@ -149,13 +149,19 @@ export class LocalMockReadSession {
 		domainId: string,
 		port: number,
 		v: ReadValidators,
+		deadline = performance.now() + 15000,
 	): Promise<LocalMockReadSession> {
 		assertLocal();
 		requireDomain(
 			Number.isSafeInteger(port) && port > 0 && port <= 65535,
 			"DESTINATION_NOT_ALLOWED",
 		);
-		const deadline = performance.now() + 15000;
+		requireDomain(
+			Number.isFinite(deadline) &&
+				deadline > performance.now() &&
+				deadline <= performance.now() + 15000,
+			"EXECUTION_BUDGET_EXCEEDED",
+		);
 		const registry = getRegistry();
 		const e = registry.select(domainId);
 		requireDomain(
