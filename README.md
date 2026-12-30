@@ -6,7 +6,7 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 - [Architecture v0.1](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/architecture.md)
 
 ## 状態
-初期スキャフォールドのみ。Worker・Renderer・AI・認可は未実装。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。横断レビュー・M0完了判定・実装適合性は未完了。
+M1-01 Local基盤の実装中。M0詳細契約と独立レビューの設計処置は完了。Worker・本番Renderer・AI・認可の実装適合性は未検証。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。M0完了判定はPASS。M1受入ゲートは未検証。
 
 ## 構成
 - `apps/engine-worker`: Engineの実行境界
@@ -15,7 +15,15 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 - `examples/`, `tests/`, `benchmarks/`: 契約例・テスト・PoC検証（独立したドメインサービスの運用は対象外）
 
 ## 開発
-Node.js 22以降とpnpm 10を想定。`pnpm install`、`pnpm typecheck`。初期構成にはアプリ実行・デプロイ設定は含まれない。
+M1 LocalはNode.js 22（22.18以上）、pnpm 10.0.0、Docker Compose。詳細: [M1 Local実装方針](docs/poc/m1-local-implementation.md)。新規クラウド資産・資格情報は不要。
+
+```sh
+docker compose up --build -d
+curl http://127.0.0.1:8787/healthz
+docker compose down
+```
+
+現在はLocal readinessのみ。Remoteアクセスとイベント実行は未実装。契約取得・テスト: `sh scripts/checkout-contracts.sh`、`corepack pnpm install --frozen-lockfile`、`corepack pnpm typecheck`、`corepack pnpm test`。
 
 新規構築方針：旧環境は廃止予定とし、旧Worker・KV・資格情報・PageContextを流用せず、新しいEngine/Client環境を構築する。旧リポジトリは比較・履歴用に保持する。実際の旧環境の停止・削除は未実施。
 

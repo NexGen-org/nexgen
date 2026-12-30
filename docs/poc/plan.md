@@ -102,3 +102,6 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 
 ## M0完了 / M1開始条件
 [完了判定](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/reviews/v0.1-m0-completion-2026-12-28.md)。M0R-001〜005はoffline契約検証で完了。M0R-006/007/008は最初のM1縦切りの受入ゲート（未検証）。Localは単一プロセス・同一originの短寿命state storeで開始し、任意Worker isolate間メモリ共有を仮定しない。固定goldenを実HTTP E2Eに転用し、型・ID・stale/create target・Error mappingの拒否試験を実装。認可、ネットワーク安全性、SDK/browser、実AI・性能・Cacheの各ゲートは未完了。旧環境の独立廃止/資格情報失効はREV-012。
+
+## M1 owner decision (2026-12-30 JST)
+[Accepted M1 Local implementation direction](m1-local-implementation.md): Docker Compose, Node.js/TypeScript, modular monolith, fixed contract/Golden-centered testing and vertical slice. Local-only minimum infrastructure. M1-01 in progress; no runtime acceptance or Staging provisioning claimed.

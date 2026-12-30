@@ -1,0 +1,17 @@
+{
+  "specification": {
+    "repository": "NexGen-org/nexgen-specification",
+    "commit": "59345567df6e28fa8c79310c68e31685beaed0d5"
+  },
+  "a2ui": {
+    "repository": "a2ui-project/a2ui",
+    "commit": "93730e57acf2d653f9b572da1d2ed094840c03d7",
+    "wireVersion": "1.0",
+    "catalogId": "https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json",
+    "files": {
+      "specification/v1_0/json/agent_to_renderer.json": "d15e9233bffd8a73f7e5b043a2b095eb5418d5779364b45db30a2f9ce70c3b61",
+      "specification/v1_0/json/common_types.json": "a0b7eba6314bc286b7e97164a7c024a81c79f351abb56937074fb65bad515754",
+      "catalogs/basic/v1/catalog.json": "4d625000da803693b778473ccb72c85d5f975a84cab2c175b6117e8d27c123db"
+    }
+  }
+}

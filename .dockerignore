@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+**/node_modules
+.contracts
+.env*
+.dev.vars*
+dist
+coverage
+test-results
+playwright-report
