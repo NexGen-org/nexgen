@@ -1,4 +1,5 @@
 # Opt-in Local developer tooling. No change to the runtime-only Compose file.
+# Before first startup: mkdir -p node_modules .contracts dist
 services:
   dev:
     build:
