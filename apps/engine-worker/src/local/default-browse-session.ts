@@ -32,6 +32,15 @@ export async function runDefaultBrowse(
 	requireDomain(session.reads === 0, "OPERATION_NOT_ALLOWED");
 	const m = session.context,
 		policyRevision = "local-browse-read-001";
+	// Update is old-context dependent: reject changed authority before interpreting the edit.
+	if (prior)
+		requireDomain(
+			prior.context.registryRevision === m.registryRevision &&
+				prior.context.manifestRevision === m.manifest.revision &&
+				prior.context.snapshotDigest === session.snapshotDigest &&
+				prior.context.policyRevision === policyRevision,
+			"CONTEXT_CHANGED",
+		);
 	const intent = proposal
 		? resolveExplicit(
 				proposal,
