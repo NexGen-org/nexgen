@@ -20,11 +20,12 @@ jobs:
           persist-credentials: false
       - name: Build and start Local dev container
         run: |
+          mkdir -p node_modules .contracts dist
           docker compose config --quiet
           docker compose up --build -d dev
       - name: Verify non-root tooling and pinned dependency checkout
         run: |
-          docker compose exec -T dev sh -ec 'test "$(id -u)" != 0; node --version; python --version; corepack pnpm --version'
+          docker compose exec -T dev sh -ec 'test "$(id -u)" != 0; test -w /app/node_modules; test -w /app/.contracts; test -w /app/dist; node --version; python --version; corepack pnpm --version'
           docker compose exec -T dev sh scripts/checkout-contracts.sh
           docker compose exec -T -e CI=true dev corepack pnpm install --frozen-lockfile
       - name: Verify dev tests and build
