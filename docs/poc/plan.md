@@ -105,3 +105,5 @@ Localで契約と実装を検証してからStagingを構築する。Staging公�
 
 ## M1 owner decision (2026-12-30 JST)
 [Accepted M1 Local implementation direction](m1-local-implementation.md): Docker Compose, Node.js/TypeScript, modular monolith, fixed contract/Golden-centered testing and vertical slice. Local-only minimum infrastructure. M1-01 in progress; no runtime acceptance or Staging provisioning claimed.
+
+M1-A2UI-001: [approved correction and verification](m1-01-a2ui-001-evidence.md); current spec pin in config/contract-pins.json.

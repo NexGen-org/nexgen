@@ -10,7 +10,7 @@ services:
     ports:
       - "127.0.0.1:8787:8787"
     networks:
-      - isolated
+      - local_bridge
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m
@@ -25,5 +25,5 @@ services:
       timeout: 3s
       retries: 3
 networks:
-  isolated:
-    internal: true
+  local_bridge:
+    driver: bridge

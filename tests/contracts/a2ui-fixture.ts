@@ -24,3 +24,60 @@ export function validateCatalogComponent(c: { component: string }) {
 	});
 	return { valid: validate(c), errors: validate.errors };
 }
+
+// Compile exactly the narrowed Event surface root and its shared ID definition.
+// Other Event roots depend on other contracts; this check has no remote resolver.
+const event = load(
+	".contracts/specification/specification/v0.1/event/schemas/event.schema.json",
+);
+export const validateNarrowSurface = ajv.compile({
+	$defs: { surface: event.$defs.surface, componentId: event.$defs.componentId },
+	$ref: "#/$defs/surface",
+});
+
+type Component = {
+	id: string;
+	component: string;
+	children?: string[];
+	child?: string;
+	text?: { "@path": string };
+};
+type StaticSurface = {
+	createSurface: {
+		components: Component[];
+		dataModel: { slots: Record<string, string> };
+	};
+};
+/** Offline graph/slot probe only, not production authorization or semantic validator. */
+export function exactGraphSlots(surface: StaticSurface): boolean {
+	const {
+		components,
+		dataModel: { slots },
+	} = surface.createSurface;
+	const byId = new Map(components.map((c) => [c.id, c]));
+	if (byId.size !== components.length || !byId.has("root")) return false;
+	const visited = new Set<string>();
+	const usedSlots = new Set<string>();
+	const pending = ["root"];
+	while (pending.length) {
+		const id = pending.pop();
+		if (id === undefined || visited.has(id)) return false;
+		const c = byId.get(id);
+		if (!c) return false;
+		visited.add(id);
+		if (c.component === "Text") {
+			const m = /^\/slots\/(s[0-9]{1,6})(?![\s\S])/.exec(
+				c.text?.["@path"] ?? "",
+			);
+			if (!m || !Object.hasOwn(slots, m[1]) || usedSlots.has(m[1]))
+				return false;
+			usedSlots.add(m[1]);
+		} else if (c.component === "Card" && c.child) pending.push(c.child);
+		else if ((c.component === "Column" || c.component === "Row") && c.children)
+			pending.push(...c.children);
+		else return false;
+	}
+	return (
+		visited.size === byId.size && usedSlots.size === Object.keys(slots).length
+	);
+}

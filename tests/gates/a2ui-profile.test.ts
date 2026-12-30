@@ -1,12 +1,19 @@
 import { expect, it } from "vitest";
 import {
+	exactGraphSlots,
 	goldenSurface,
 	validateCatalogComponent,
+	validateNarrowSurface,
 	validateWire,
 } from "../contracts/a2ui-fixture.ts";
 
-// Mandatory uncompromised gate. Expected to fail until a normative profile/fixture correction is reviewed.
-it("unchanged official Golden satisfies pinned upstream 1.0", () => {
+// Mandatory gate: validate the pinned official Golden directly, without migration.
+it("unchanged official Golden satisfies narrowed and pinned upstream 1.0", () => {
+	expect(
+		validateNarrowSurface(goldenSurface),
+		JSON.stringify(validateNarrowSurface.errors),
+	).toBe(true);
+	expect(exactGraphSlots(goldenSurface)).toBe(true);
 	expect(validateWire(goldenSurface), JSON.stringify(validateWire.errors)).toBe(
 		true,
 	);

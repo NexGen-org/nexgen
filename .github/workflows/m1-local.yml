@@ -31,16 +31,18 @@ jobs:
       - run: pnpm lint
       - run: pnpm test
       - run: pnpm build
+        id: foundation
       - name: Compose smoke (Local only)
         run: |
           docker compose config --quiet
           docker compose up --build -d --wait
-          curl --fail http://127.0.0.1:8787/healthz
+          curl --fail --retry 5 --retry-connrefused http://127.0.0.1:8787/healthz
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:8787/v0.1/events)" = 404
       - name: Clean up
         if: always()
         run: docker compose down
       - name: Browser spike
+        if: ${{ !cancelled() && steps.foundation.outcome == 'success' }}
         run: |
           pnpm exec playwright install --with-deps chromium
           pnpm test:browser

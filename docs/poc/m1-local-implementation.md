@@ -4,7 +4,7 @@ Decision date: 2026-12-30 JST. Status: accepted direction; M1-01 in progress (no
 
 ## Baseline and scope
 
-- Specification: `NexGen-org/nexgen-specification@59345567df6e28fa8c79310c68e31685beaed0d5`.
+- Specification at M1 start: `NexGen-org/nexgen-specification@59345567df6e28fa8c79310c68e31685beaed0d5`; current approved M1-A2UI-001 pin: `NexGen-org/nexgen-specification@bad0bf039fac18b1818445b48161695da1ac13ab`.
 - Implementation base: `NexGen-org/nexgen@8ead16e1f2f68655bd54f3fc09159173c371b951`.
 - [M0 completion](https://github.com/NexGen-org/nexgen-specification/blob/59345567df6e28fa8c79310c68e31685beaed0d5/docs/reviews/v0.1-m0-completion-2026-12-28.md)
 - [Detailed contracts](https://github.com/NexGen-org/nexgen-specification/tree/59345567df6e28fa8c79310c68e31685beaed0d5/specification/v0.1)
@@ -15,7 +15,7 @@ Owner accepted TypeScript + Node.js, existing separate spec/implementation repos
 
 ## Runtime and cost
 
-Local is Docker Compose, Engine single-process Node.js 22, with managed Web Client served same-origin by Engine once implemented. One Engine container now; add a separate process/container for the synthetic commerce REST test double during M1-02. It is not a managed external Domain deployment. Only the Engine port binds to host loopback; mock service remains internal. No paid AI, Cloudflare resources, KV, Durable Objects, DB, Redis, load balancer, public ingress, persistent data volume, hosted telemetry, Terraform or preview environment. Build/install may need network; runtime must not need Internet. No new credentials. Docker/host compute and CI quota are not guaranteed free. Local memory limits must fail closed, not evade contracts. No Staging until M3 and separate resource approval.
+Local is Docker Compose, Engine single-process Node.js 22, with managed Web Client served same-origin by Engine once implemented. One Engine container now; add a separate process/container for the synthetic commerce REST test double during M1-02. It is not a managed external Domain deployment. Only the Engine port binds to host loopback; future mock service has no published port. CI observed that an internal-only network prevented host reachability even while the container was healthy; use a standard project bridge for the initial Local ingress. This does not enforce network egress isolation. The current health-only entry has no outbound transport; M1-02 must explicitly bind/enforce the Local test transport and remote access remains prohibited until its safety gates pass. No paid AI, Cloudflare resources, KV, Durable Objects, DB, Redis, load balancer, public ingress, persistent data volume, hosted telemetry, Terraform or preview environment. Build/install may need network; runtime must not need Internet. No new credentials. Docker/host compute and CI quota are not guaranteed free. Local memory limits must fail closed, not evade contracts. No Staging until M3 and separate resource approval.
 
 Keep logical Registry, Context, Intent, Planner, Plan/Result validators, Executor, REST Adapter, Presentation, A2UI Adapter, State Coordinator, Error Mapper and Web Shell boundaries in existing workspace. Core must not import A2UI or platform Node/Worker APIs. No separate microservices or generic plugin/DI framework. Node HTTP entry point is Local; Worker boundary later. Hono/Vite/React, Ajv 2020-12, Vitest, Playwright and Biome are reference implementation choices; SDK version is independently verified against the fixed A2UI 1.0 profile, not a protocol decision. The initial health route is only a readiness probe, not the event API. All other requests fail closed until implemented.
 
@@ -46,4 +46,4 @@ No duplicate NexGen schema; pin the specification commit, checkout locally/CI be
 
 M1-01 is an implementation start, not M1 completion. Evidence is recorded in the PR and subsequent stage reports.
 
-Initial evidence: [M1-01 implementation start](m1-01-evidence.md). The upstream component ID compatibility discrepancy is an open mandatory gate, not an adopted profile change.
+Initial evidence: [M1-01 implementation start](m1-01-evidence.md). The owner approved the upstream component-ID correction (A2UI 1.0 unchanged); see [M1-01 follow-up evidence](m1-01-a2ui-001-evidence.md). Remaining runtime acceptance gates are still open.

@@ -1,7 +1,7 @@
 {
   "specification": {
     "repository": "NexGen-org/nexgen-specification",
-    "commit": "59345567df6e28fa8c79310c68e31685beaed0d5"
+    "commit": "bad0bf039fac18b1818445b48161695da1ac13ab"
   },
   "a2ui": {
     "repository": "a2ui-project/a2ui",

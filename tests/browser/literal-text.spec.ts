@@ -25,3 +25,19 @@ test("actual SDK renders literal text without link, HTML or external request", a
 	await expect(text.nth(2)).toBeVisible();
 	expect(external).toEqual([]);
 });
+
+import golden from "../../.contracts/specification/specification/v0.1/integration/fixtures/golden-commerce.json" with {
+	type: "json",
+};
+
+test("actual SDK renders pinned Golden slots in order without transforming IDs", async ({
+	page,
+}) => {
+	await page.goto("/?golden=1");
+	const slots = Object.values(
+		golden.expectedResponse.surface.createSurface.dataModel.slots,
+	);
+	const text = page.getByTestId("literal-text");
+	await expect(text).toHaveCount(slots.length);
+	expect(await text.allTextContents()).toEqual(slots);
+});
