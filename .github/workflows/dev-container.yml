@@ -1,0 +1,43 @@
+name: Local dev container
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: dev-container-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dev-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.yaml:compose.dev.yaml
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build and start Local dev container
+        run: |
+          docker compose config --quiet
+          docker compose up --build -d dev
+      - name: Verify non-root tooling and pinned dependency checkout
+        run: |
+          docker compose exec -T dev sh -ec 'test "$(id -u)" != 0; node --version; python --version; corepack pnpm --version'
+          docker compose exec -T dev sh scripts/checkout-contracts.sh
+          docker compose exec -T -e CI=true dev corepack pnpm install --frozen-lockfile
+      - name: Verify dev tests and build
+        run: |
+          docker compose exec -T dev corepack pnpm typecheck
+          docker compose exec -T dev corepack pnpm test
+          docker compose exec -T dev corepack pnpm test:profile
+          docker compose exec -T dev corepack pnpm build
+      - name: Verify Vite preview from host
+        run: |
+          docker compose exec -d dev corepack pnpm exec vite --config tests/spikes/vite.config.ts --host 0.0.0.0
+          curl --fail --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:4173/
+          curl --fail http://127.0.0.1:4173/main.tsx > /dev/null
+      - name: Cleanup
+        if: always()
+        run: docker compose down --volumes
