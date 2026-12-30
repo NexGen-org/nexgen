@@ -336,6 +336,31 @@ function consistent(p: Proposal, schema: DataSchema) {
 			);
 	}
 }
+// AND predicates and in-set members are order-insensitive; types are never coerced.
+function sameFilter(
+	a: ResourceQuery["filters"][number],
+	b: ResourceQuery["filters"][number],
+): boolean {
+	if (a.field !== b.field || a.operator !== b.operator) return false;
+	if (a.operator === "in" && Array.isArray(a.value) && Array.isArray(b.value)) {
+		const x = a.value,
+			y = b.value;
+		return (
+			x.length === y.length && x.every((v) => y.some((w) => typedEqual(v, w)))
+		);
+	}
+	return typedEqual(a.value, b.value);
+}
+function sameFilters(
+	a: ResourceQuery["filters"],
+	b: ResourceQuery["filters"],
+): boolean {
+	return (
+		a.length === b.length &&
+		a.every((v) => b.some((w) => sameFilter(v, w))) &&
+		b.every((v) => a.some((w) => sameFilter(v, w)))
+	);
+}
 function queryFor(
 	p: Proposal,
 	m: ValidatedManifest,
@@ -354,6 +379,12 @@ function queryFor(
 		"unsupported-constraint",
 	);
 	const { sort, notices } = resolveSort(p, definition, fields);
+	requireDomain(
+		p.constraints.every(
+			(c, i) => !p.constraints.slice(0, i).some((x) => sameFilter(x, c)),
+		),
+		"invalid-input",
+	);
 	return {
 		query: {
 			domainId: p.domainId,
@@ -505,7 +536,7 @@ export function validateDefaultPlan(
 	requireDomain(
 		q.domainId === intent.domainId &&
 			q.resourceId === intent.resourceId &&
-			typedEqual(q.filters, expectedQuery.filters) &&
+			sameFilters(q.filters, expectedQuery.filters) &&
 			typedEqual(q.sort, expectedQuery.sort) &&
 			q.pagination.limit === expectedQuery.pagination.limit &&
 			q.pagination.offset === 0 &&
