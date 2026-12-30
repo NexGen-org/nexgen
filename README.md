@@ -6,7 +6,7 @@ Intent-Driven Web Architecture のリファレンス実装。TypeScript / pnpm w
 - [Architecture v0.1](https://github.com/NexGen-org/nexgen-specification/blob/main/docs/architecture.md)
 
 ## 状態
-M1-02 Local Registry / Resource取得の実装・受入検証中。M0詳細契約と独立レビューの設計処置は完了。Worker・本番Renderer・AI・認可の実装適合性は未検証。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。M0完了判定はPASS。M1受入ゲートは未検証。
+M1-03 Default Browse縦切りの実装中（M1-02 Local Registry / Resource取得の受入済み）。M0詳細契約と独立レビューの設計処置は完了。Worker・本番Renderer・AI・認可の実装適合性は未検証。M0 Domain Manifest / RegistryおよびResource Contract / Semantics、Intent Contract / Intent Resolver、Execution Plan / Validation、Presentation IR / Presentation Generator、Event / Error Profile・State Synchronization初期契約は採用済み。M0完了判定はPASS。M1受入ゲートは未検証。
 
 ## 構成
 - `apps/engine-worker`: Engineの実行境界
@@ -94,6 +94,33 @@ docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml rm -
 ```
 
 実装状況・受入条件: [M1-02 evidence](docs/poc/m1-02-evidence.md)。
+
+### M1-03 実データ描画プレビュー（開発検証）
+
+M1-02のモックと開発コンテナが起動済みの状態で、リポジトリ直下から:
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec dev node --experimental-strip-types tests/examples/local-browse-smoke.ts --preview
+```
+
+Vite開発サーバを起動（既に起動している場合は設定変更後に再起動）して、`http://127.0.0.1:4173/?browse` を開く。宣言済みのdefault browseで取得した実HTTPデータの検証済み A2UI スナップショットを描画する。新しいデータを取得するにはコマンドを再実行・再読み込みする。既存 `/`、`/?golden` は固定Rendererプローブのまま。これは開発用の検証経路で、公開Event API・状態・操作をまだ実装していない。詳細: [M1-03 evidence](docs/poc/m1-03-evidence.md)。
+
+### M1-03 Local Event接続（開発検証）
+
+開発コンテナで契約・依存取得済みであることを確認し、ホストで以下を実行する。
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml up -d --build --wait event
+docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec dev node --experimental-strip-types tests/examples/local-event-smoke.ts
+```
+
+既存Viteを停止して再起動し、**http://localhost:4173/?live** を開く（この経路は localhost Origin 固定、127.0.0.1 ではない）。
+
+```sh
+docker compose -f compose.yaml -f compose.dev.yaml exec dev corepack pnpm exec vite --config tests/spikes/vite.config.ts --host 0.0.0.0
+```
+
+ブラウザから初回一覧を要求し、Engineが独立モックAPIを読み取り、検証済みA2UIを返す。「新しい一覧を取得」で明示的に新規viewを生成する。検索・詳細・継続・再同期は非対応。従来の `?browse` は検証スナップショットのまま。Event Engineはdev名前空間のloopbackのみ、既存Engineの8787は変更なし。Local HTTPのセッションは本番認証ではない。dev再作成の前に event と mock を停止・削除する。
 
 ## 実装計画
 - [Event / Error / State実装方針](docs/poc/event-state.md)

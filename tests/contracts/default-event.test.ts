@@ -1,0 +1,320 @@
+import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { serve } from "@hono/node-server";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+	compileBrowseContracts,
+	compileSurfaceChecks,
+} from "../../apps/engine-worker/src/local/browse-contracts.ts";
+import { createDefaultEventApp } from "../../apps/engine-worker/src/local/default-event-app.ts";
+import { compileEventChecks } from "../../apps/engine-worker/src/local/event-contracts.ts";
+import {
+	LocalMockReadSession,
+	type ReadValidators,
+} from "../../apps/engine-worker/src/local/mock-read-session.ts";
+import {
+	contractValidator,
+	DomainValidationError,
+	LocalRegistry,
+	type RegistryDocument,
+} from "../../packages/core/src/domain/registry.ts";
+import { LOCAL_READ_PROFILE } from "../../packages/core/src/event/profile.ts";
+
+const load = (p: string) =>
+	JSON.parse(
+		readFileSync(`.contracts/specification/specification/v0.1/${p}`, "utf8"),
+	);
+const res = load("resource/schemas/resource.schema.json"),
+	intent = load("intent/schemas/intent.schema.json");
+const def = (source: typeof res, key: string) => ({
+	$defs: source.$defs,
+	$ref: `#/$defs/${key}`,
+});
+const base: ReadValidators = {
+	manifest: contractValidator(load("domain/schemas/manifest.schema.json")),
+	dataSchema: contractValidator(def(res, "dataSchema")),
+	semantics: contractValidator(def(res, "semantics")),
+	intent: contractValidator(def(intent, "intentDefinition")),
+	query: contractValidator(def(res, "query")),
+	get: contractValidator(def(res, "get")),
+	queryResult: contractValidator(def(res, "queryResult")),
+	result: contractValidator(def(res, "result")),
+};
+const registry = LocalRegistry.load(
+	readFileSync("config/local-resource-registry.json"),
+	contractValidator<RegistryDocument>(
+		load("domain/schemas/registry.schema.json"),
+	),
+);
+const checks = compileEventChecks(load),
+	mapping = load("event/error-mapping.json"),
+	browse = compileBrowseContracts(load, base),
+	surface = compileSurfaceChecks(load, (p) =>
+		JSON.parse(readFileSync(`.contracts/a2ui/${p}`, "utf8")),
+	);
+const origin = "http://localhost:4173",
+	token = () => randomBytes(24).toString("base64url");
+let child: ChildProcess,
+	server: ReturnType<typeof serve>,
+	url: string,
+	opens = 0,
+	failNext = false;
+beforeAll(async () => {
+	child = spawn(
+		process.execPath,
+		["--experimental-strip-types", "tests/examples/commerce-mock.ts"],
+		{ stdio: ["ignore", "pipe", "pipe"] },
+	);
+	const port = await new Promise<number>((resolve, reject) => {
+		let out = "";
+		child.once("error", reject);
+		child.once("exit", () => reject(new Error("mock exited")));
+		child.stdout?.on("data", (x) => {
+			out += String(x);
+			if (out.includes("\n")) {
+				const n = Number(out.trim());
+				if (Number.isInteger(n) && n > 0 && n <= 65535) resolve(n);
+				else reject(new Error("bad port"));
+			}
+		});
+	});
+	const app = createDefaultEventApp({
+		origin,
+		checks,
+		mapping,
+		browse,
+		surface,
+		open: (domain, deadline) => {
+			opens++;
+			if (failNext) {
+				failNext = false;
+				throw new DomainValidationError("MANIFEST_FETCH_FAILED");
+			}
+			return LocalMockReadSession.open(
+				() => registry,
+				domain,
+				port,
+				base,
+				deadline,
+			);
+		},
+	});
+	server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
+	await new Promise<void>((resolve, reject) => {
+		server.once("error", reject);
+		if (server.listening) resolve();
+		else server.once("listening", () => resolve());
+	});
+	const a = server.address();
+	if (!a || typeof a === "string") throw new Error("missing address");
+	url = `http://127.0.0.1:${a.port}`;
+}, 10000);
+afterAll(async () => {
+	if (server)
+		await new Promise<void>((resolve) => server.close(() => resolve()));
+	if (child && child.exitCode === null)
+		await new Promise<void>((resolve) => {
+			child.once("exit", () => resolve());
+			child.kill();
+		});
+});
+async function bootstrap() {
+	const r = await fetch(`${url}/v0.1/session`, {
+		method: "POST",
+		headers: { Origin: origin, "Content-Type": "application/json" },
+		body: "{}",
+	});
+	expect(r.status).toBe(200);
+	expect(r.headers.get("cache-control")).toBe("no-store");
+	const cookie = r.headers.get("set-cookie") ?? "";
+	expect(cookie).toContain("HttpOnly");
+	expect(cookie).toContain("SameSite=Strict");
+	expect(cookie).not.toContain("Domain=");
+	return {
+		cookie: cookie.split(";")[0],
+		csrf: (await r.json()).csrf as string,
+	};
+}
+const makeEvent = () => ({
+	specVersion: "0.1.0",
+	eventVersion: "0.1.0",
+	clientProfile: { ...LOCAL_READ_PROFILE },
+	eventId: token(),
+	type: "intent.default",
+	binding: { kind: "start", viewId: token() },
+	payload: { kind: "default", domainId: "shop.example.com" },
+});
+type Auth = Awaited<ReturnType<typeof bootstrap>>;
+function send(
+	auth: Auth,
+	body: unknown,
+	headers: Record<string, string> = {},
+	raw = false,
+) {
+	return fetch(`${url}/v0.1/events`, {
+		method: "POST",
+		headers: {
+			Origin: origin,
+			"Content-Type": "application/json",
+			Cookie: auth.cookie,
+			"X-Nexgen-CSRF": auth.csrf,
+			...headers,
+		},
+		body: raw ? String(body) : JSON.stringify(body),
+		redirect: "manual",
+	});
+}
+async function problem(r: Response, code: string, status: number) {
+	expect(r.status).toBe(status);
+	expect(r.headers.get("content-type")).toContain("application/problem+json");
+	expect(r.headers.get("cache-control")).toBe("no-store");
+	const x = await r.json();
+	expect(x.code).toBe(code);
+	expect(checks.problem(x)).toBe(true);
+	expect(x).not.toHaveProperty("surface");
+	return x;
+}
+describe("actual HTTP default Event ingress with owner and state reservation", () => {
+	it("bootstrap then real browse, exact response and no internal data; one read and replay rejected", async () => {
+		const a = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		const r = await send(a, e);
+		expect(r.status).toBe(200);
+		expect(r.headers.get("cache-control")).toBe("no-store");
+		const out = await r.json();
+		expect(checks.response(out)).toBe(true);
+		expect(out.eventId).toBe(e.eventId);
+		expect(out.controls.recordIds).toEqual([
+			"record-001",
+			"record-002",
+			"record-003",
+		]);
+		expect(
+			out.interaction.intents.map((i: { goal: string }) => i.goal),
+		).toEqual(["browse"]);
+		expect(out.controls.navigation).toEqual([]);
+		expect(Object.values(out.surface.createSurface.dataModel.slots)).toContain(
+			"商品名: Workstation",
+		);
+		expect(out).not.toHaveProperty("context");
+		expect(out).not.toHaveProperty("plan");
+		expect(out).not.toHaveProperty("records");
+		expect(opens - before).toBe(1);
+		await problem(await send(a, e), "STATE_CONFLICT", 409);
+		expect(opens - before).toBe(1);
+		const e2 = makeEvent();
+		e2.binding.viewId = e.binding.viewId;
+		await problem(await send(a, e2), "STATE_CONFLICT", 409);
+		const e3 = makeEvent();
+		e3.eventId = e.eventId;
+		await problem(await send(a, e3), "STATE_CONFLICT", 409);
+		expect(opens - before).toBe(1);
+	});
+	it("denies no owner, incorrect CSRF or foreign Origin before Manifest", async () => {
+		const a = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		await problem(await send(a, e, { Cookie: "" }), "STATE_EXPIRED", 410);
+		await problem(
+			await send(a, e, { "X-Nexgen-CSRF": token() }),
+			"OPERATION_NOT_ALLOWED",
+			403,
+		);
+		await problem(
+			await send(a, e, { Origin: "https://invalid.example" }),
+			"OPERATION_NOT_ALLOWED",
+			403,
+		);
+		expect(opens).toBe(before);
+	});
+	it("rejects media type, malformed/duplicate JSON, oversized payload, bad profile and denied domain", async () => {
+		const a = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		await problem(
+			await send(a, e, { "Content-Type": "text/plain" }),
+			"UNSUPPORTED_MEDIA_TYPE",
+			415,
+		);
+		await problem(await send(a, "{", {}, true), "INVALID_EVENT", 400);
+		await problem(
+			await send(
+				a,
+				JSON.stringify(e).replace(
+					'"type":"intent.default"',
+					'"type":"intent.default","type":"intent.default"',
+				),
+				{},
+				true,
+			),
+			"INVALID_EVENT",
+			400,
+		);
+		await problem(
+			await send(a, " ".repeat(32769), {}, true),
+			"PAYLOAD_TOO_LARGE",
+			413,
+		);
+		e.clientProfile = {
+			...e.clientProfile,
+			themeVersion: "9.9.9",
+		} as unknown as typeof e.clientProfile;
+		await problem(await send(a, e), "PROFILE_INCOMPATIBLE", 422);
+		const denied = makeEvent();
+		denied.payload.domainId = "other.example.com";
+		await problem(await send(a, denied), "OPERATION_NOT_ALLOWED", 403);
+		expect(opens).toBe(before);
+	});
+	it("reserves same view atomically across concurrent real requests", async () => {
+		const a = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		const results = await Promise.all([
+			send(a, e),
+			send(a, { ...e, eventId: token() }),
+		]);
+		expect(results.map((r) => r.status).sort()).toEqual([200, 409]);
+		expect(opens - before).toBe(1);
+		await Promise.all(results.map((r) => r.text()));
+	});
+	it("failure consumes view, safe problem only, explicit fresh request succeeds", async () => {
+		const a = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		failNext = true;
+		await problem(await send(a, e), "MANIFEST_FETCH_FAILED", 502);
+		await problem(await send(a, e), "STATE_CONFLICT", 409);
+		expect(opens - before).toBe(1);
+		const ok = await send(a, makeEvent());
+		expect(ok.status).toBe(200);
+		await ok.text();
+		expect(opens - before).toBe(2);
+	});
+	it("same view/event IDs are owner-scoped; bootstrap reuses valid owner", async () => {
+		const a = await bootstrap(),
+			b = await bootstrap(),
+			e = makeEvent(),
+			before = opens;
+		const r = await send(a, e);
+		expect(r.status).toBe(200);
+		await r.text();
+		const again = await fetch(`${url}/v0.1/session`, {
+			method: "POST",
+			headers: {
+				Origin: origin,
+				"Content-Type": "application/json",
+				Cookie: a.cookie,
+			},
+			body: "{}",
+		});
+		expect((await again.json()).csrf).toBe(a.csrf);
+		expect(again.headers.get("set-cookie")).toBe(null);
+		await problem(await send(a, e), "STATE_CONFLICT", 409);
+		const r2 = await send(b, e);
+		expect(r2.status).toBe(200);
+		await r2.text();
+		expect(opens - before).toBe(2);
+	});
+});

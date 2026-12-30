@@ -149,13 +149,19 @@ export class LocalMockReadSession {
 		domainId: string,
 		port: number,
 		v: ReadValidators,
+		deadline = performance.now() + 15000,
 	): Promise<LocalMockReadSession> {
 		assertLocal();
 		requireDomain(
 			Number.isSafeInteger(port) && port > 0 && port <= 65535,
 			"DESTINATION_NOT_ALLOWED",
 		);
-		const deadline = performance.now() + 15000;
+		requireDomain(
+			Number.isFinite(deadline) &&
+				deadline > performance.now() &&
+				deadline <= performance.now() + 15000,
+			"EXECUTION_BUDGET_EXCEEDED",
+		);
 		const registry = getRegistry();
 		const e = registry.select(domainId);
 		requireDomain(
@@ -176,6 +182,19 @@ export class LocalMockReadSession {
 			deadline,
 			createHash("sha256").update(body).digest("hex"),
 		);
+	}
+	/** Internal only: current immutable accepted Manifest; no caller-provided binding. */
+	get context(): ValidatedManifest {
+		this.checkCurrent();
+		return this.#context;
+	}
+	checkCurrent() {
+		assertLocal();
+		requireDomain(
+			!this.#failed && !this.#busy && this.#getRegistry() === this.#registry,
+			"CONTEXT_CHANGED",
+		);
+		requireDomain(performance.now() < this.#deadline, "RESOURCE_TIMEOUT");
 	}
 	get reads() {
 		return this.#reads;
