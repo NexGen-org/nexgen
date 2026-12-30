@@ -5,12 +5,37 @@
   "type": "module",
   "packageManager": "pnpm@10.0.0",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.18 <23 || >=24 <25"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "dev": "node --experimental-strip-types apps/engine-worker/src/local/main.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome lint --files-ignore-unknown=true apps packages tests scripts",
+    "test": "vitest run",
+    "test:contracts": "node scripts/check-contract-pins.mjs && vitest run tests/contracts",
+    "test:browser": "playwright test",
+    "build": "vite build --config tests/spikes/vite.config.ts",
+    "test:profile": "vitest run --config vitest.profile.config.ts"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.2.0",
+    "ajv": "8.21.0",
+    "hono": "5.0.6",
+    "jsonc-parser": "3.3.1"
   },
   "devDependencies": {
-    "typescript": "^5.8.3"
+    "@a2ui/react": "0.17.3",
+    "@a2ui/web_core": "0.19.1",
+    "@biomejs/biome": "2.6.12",
+    "@playwright/test": "1.66.1",
+    "@types/node": "22.15.3",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "typescript": "5.9.3",
+    "vite": "8.4.6",
+    "vitest": "5.1.2",
+    "zod": "3.25.76"
   }
 }
