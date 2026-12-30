@@ -24,11 +24,11 @@ const event = {
 	binding: { kind: "start", viewId: token() },
 	payload: { kind: "default", domainId: "shop.example.com" },
 };
-const send = () =>
+const send = (body: unknown = event) =>
 	fetch(`${base}/v0.1/events`, {
 		method: "POST",
 		headers: { ...headers, Cookie: cookie, "X-Nexgen-CSRF": csrf },
-		body: JSON.stringify(event),
+		body: JSON.stringify(body),
 	});
 const response = await send();
 assert.equal(response.status, 200);
@@ -47,10 +47,64 @@ assert.ok(
 const replay = await send();
 assert.equal(replay.status, 409);
 assert.equal((await replay.json()).code, "STATE_CONFLICT");
+const active = (out: typeof result) => ({
+	kind: "active",
+	stateRef: out.state.stateRef,
+	baseRevision: out.state.revision,
+	presentationId: out.presentationId,
+});
+const proposal = {
+	domainId: "shop.example.com",
+	resourceId: "products",
+	intentId: "search",
+	goal: "search",
+	recordIds: [],
+	constraints: [
+		{
+			field: "price",
+			operator: "lte",
+			value: 100000,
+			semantic: { kind: "money", currency: "JPY", scale: 0, basis: "one-time" },
+		},
+	],
+	requirements: { sort: [] },
+	preferences: { sort: [{ field: "price", direction: "asc" }] },
+};
+const search = await send({
+	...event,
+	eventId: token(),
+	type: "intent.submit",
+	binding: active(result),
+	payload: { kind: "structured", proposal },
+});
+assert.equal(search.status, 200);
+const filtered = await search.json();
+assert.deepEqual(filtered.controls.recordIds, ["record-001", "record-002"]);
+assert.deepEqual(filtered.intent, proposal);
+const edit = await send({
+	...event,
+	eventId: token(),
+	type: "intent.update",
+	binding: active(filtered),
+	payload: {
+		baseRevision: filtered.intentRevision,
+		change: {
+			op: "replace-preferred-sort",
+			before: proposal.preferences.sort,
+			after: [{ field: "price", direction: "desc" }],
+		},
+	},
+});
+assert.equal(edit.status, 200);
+const sorted = await edit.json();
+assert.deepEqual(sorted.controls.recordIds, ["record-002", "record-001"]);
+assert.deepEqual(sorted.intent.constraints, proposal.constraints);
 console.log(
 	JSON.stringify({
 		status: "ok",
 		recordIds: result.controls.recordIds,
+		searchRecordIds: filtered.controls.recordIds,
+		sortedRecordIds: sorted.controls.recordIds,
 		replay: "STATE_CONFLICT",
 	}),
 );
