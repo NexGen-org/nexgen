@@ -20,3 +20,15 @@ Local TypeScript and Biome checks passed; regular Vitest 110/110 and mandatory p
 - Confirm runnable Local configuration and trusted schema packaging outside the test harness; wire the limited, independently running mock into the Compose development workflow without published mock ports. Verify network boundaries; no internet/remote Domain transport.
 - Connect Registry/Manifest/Resource checks to the actual event, Context, Intent and Plan/Result authorization chain in the vertical slice. Test absolute-end identity, old-context-independent new-target authorization, strict comparison and normative error mapping end to end before claiming those gates.
 - Complete validated state/continuation, concurrency and explicit resync in the scheduled stages; do not auto-replay. Full E2E and M1 acceptance remain open. Public `/healthz` stays at M1-01.
+
+## Follow-up: Compose integration and owner reproduction
+
+The owner ran `corepack pnpm test` (3 files, 110 PASS including 72 Domain cases) and `corepack pnpm test:profile` (1 PASS, unchanged official Golden) in their Mac's dev container at the initial PR head. Both existing GitHub Actions workflows (M1 Local, Local dev container) also reported success for `98dcfbd594d944ef7c3137bcfa3402d7280984ac`.
+
+This follow-up adds:
+- Opt-in `compose.resource.yaml`: a separate mock container sharing only the dev service network namespace, fixed loopback listener 8788, no host port publication, read-only source and contract mounts, no capabilities and no new external connectivity. Dev bridge is not general egress isolation. Default Engine and Web Renderer unchanged.
+- Explicit Local registry configuration and synchronous loading of contract schemas from the pinned Git object (not the mutable checked-out files or Domain payload). No network schema retrieval; exact pinned HEAD required. The mock checks contract checkout pins before startup.
+- Runnable Local smoke from dev to the independent participant: price constraint and stable ordering, detail, zero results, typed rejection, no follow-up reads. No Engine event endpoint or plan authorization assertion.
+- CI adds the Compose smoke and verifies no published mock ports and no reachability through the dev bridge interface. CI on this updated head is required before accepting the integration.
+
+Executor follow-up checks: TypeScript, Biome, normal Vitest 110/110 and mandatory profile 1/1 pass. Real loopback HTTP smoke passed with an isolated synthetic Git checkout, including denial in staging and pinned-object reads despite a modified worktree schema; this test does not substitute for the official pinned Git checkout or actual Docker Compose execution. Docker CLI is unavailable in the executor. CI must prove those. The owner has not run the new Compose overlay yet. M1-03 onwards and full M1 acceptance remain open.
