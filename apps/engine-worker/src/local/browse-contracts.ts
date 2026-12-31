@@ -1,10 +1,10 @@
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import type { SchemaObject } from "ajv";
 import { Ajv2020 } from "ajv/dist/2020.js";
 import type { BrowseValidators } from "../../../../packages/core/src/browse/default-browse.ts";
-import type { ReadValidators } from "./mock-read-session.ts";
 import { openPinnedSpecification } from "./local-contracts.ts";
+import type { ReadValidators } from "./mock-read-session.ts";
 
 export type SurfaceChecks = {
 	wire: (value: unknown) => boolean;
@@ -42,6 +42,8 @@ export function compileBrowseContracts(
 		}),
 		query: base.query,
 		queryResult: base.queryResult,
+		get: base.get,
+		getResult: base.result,
 	};
 }
 export function compileSurfaceChecks(

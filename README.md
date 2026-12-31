@@ -120,7 +120,7 @@ docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec
 docker compose -f compose.yaml -f compose.dev.yaml exec dev corepack pnpm exec vite --config tests/spikes/vite.config.ts --host 0.0.0.0
 ```
 
-ブラウザから初回一覧を要求し、Engineが独立モックAPIを読み取り、検証済みA2UIを返す。「新しい一覧を取得」で明示的に新規viewを生成する。M1-04では検索・条件追加/削除・優先並び順変更が可能。詳細・比較・継続・再同期は非対応。従来の `?browse` は検証スナップショットのまま。Event Engineはdev名前空間のloopbackのみ、既存Engineの8787は変更なし。Local HTTPのセッションは本番認証ではない。dev再作成の前に event と mock を停止・削除する。
+ブラウザから初回一覧を要求し、Engineが独立モックAPIを読み取り、検証済みA2UIを返す。「新しい一覧を取得」で明示的に新規viewを生成する。M1-04では検索・条件追加/削除・優先並び順変更が可能。詳細・比較も選択操作から実行可能。継続・再同期は非対応。従来の `?browse` は検証スナップショットのまま。Event Engineはdev名前空間のloopbackのみ、既存Engineの8787は変更なし。Local HTTPのセッションは本番認証ではない。dev再作成の前に event と mock を停止・削除する。
 
 ### M1-04 構造化検索・条件維持（開発検証）
 
@@ -134,6 +134,12 @@ docker compose -f compose.yaml -f compose.dev.yaml -f compose.resource.yaml exec
 ```
 
 詳細: [M1-04 evidence](docs/poc/m1-04-evidence.md)。
+
+### M1-04 詳細・比較（開発検証）
+
+一覧/検索結果の「詳細・比較」で表示中のIDを1件選び「詳細を表示」、2〜5件選び「比較を表示」。Engineは選択したIDごとに新規GETし、検索条件を再検証してから、実効並び順を維持してA2UIへ変換する。選択順と描画順は区別し、個別取得Revisionも表示する。同一時点の一括取得ではない。詳細/比較からは「新しい一覧を取得」で明示的に新しいviewを開始する（元の一覧状態の復元は未対応）。
+
+詳細: [M1-04 selection evidence](docs/poc/m1-04-selection-evidence.md)。
 
 ## 実装計画
 - [Event / Error / State実装方針](docs/poc/event-state.md)

@@ -11,7 +11,7 @@ const filters: Record<string, string[]> = {
 	stock: ["gte"],
 };
 const sorts = ["price", "stock"];
-export function localListDeclarations(
+export function localReadDeclarations(
 	m: ValidatedManifest,
 	resourceId: string,
 ) {
@@ -20,9 +20,11 @@ export function localListDeclarations(
 		return (
 			resourceId === "products" &&
 			d.resourceId === resourceId &&
-			d.operation === "resource.query" &&
+			((d.operation === "resource.query" &&
+				["browse", "search"].includes(def.goal)) ||
+				(d.operation === "resource.get" &&
+					["detail", "compare"].includes(def.goal))) &&
 			m.executableIntentIds.includes(d.id) &&
-			["browse", "search"].includes(def.goal) &&
 			Object.entries(def.allowedFilters).every(
 				([field, ops]) =>
 					Object.hasOwn(filters, field) &&
@@ -31,6 +33,26 @@ export function localListDeclarations(
 			def.allowedSort.every((s) => sorts.includes(s))
 		);
 	});
+}
+export function localListDeclarations(
+	m: ValidatedManifest,
+	resourceId: string,
+) {
+	return localReadDeclarations(m, resourceId).filter(
+		(d) => d.operation === "resource.query",
+	);
+}
+export function assertLocalSelection(
+	m: ValidatedManifest,
+	resourceId: string,
+	intentId: string,
+) {
+	requireDomain(
+		localReadDeclarations(m, resourceId).some(
+			(d) => d.id === intentId && d.operation === "resource.get",
+		),
+		"OPERATION_NOT_ALLOWED",
+	);
 }
 export function assertLocalList(
 	m: ValidatedManifest,

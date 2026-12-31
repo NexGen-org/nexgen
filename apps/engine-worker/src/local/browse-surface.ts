@@ -1,8 +1,8 @@
 import {
-	type BrowsePresentation,
 	bytes,
 	typedEqual,
 } from "../../../../packages/core/src/browse/default-browse.ts";
+import type { ReadPresentation as BrowsePresentation } from "../../../../packages/core/src/browse/selection.ts";
 import {
 	deepFreeze,
 	requireDomain,
@@ -72,7 +72,11 @@ function headings(p: BrowsePresentation) {
 	if (d.requirements.maxItems !== undefined)
 		conditions.push(`最大 ${d.requirements.maxItems} 件`);
 	return [
-		"一覧",
+		p.ir.purpose === "detail"
+			? "詳細"
+			: p.ir.purpose === "compare"
+				? "比較"
+				: "一覧",
 		`Domain: ${d.domainId}`,
 		`Resource: ${d.resourceId}`,
 		`条件: ${conditions.join(" / ") || "なし"}`,
@@ -84,6 +88,12 @@ function headings(p: BrowsePresentation) {
 }
 function scope(p: BrowsePresentation) {
 	const d = p.dataModel;
+	if (d.scope.kind === "selection")
+		return [
+			`選択範囲: ${d.scope.recordIds.join(" / ")} / 件数 ${d.records.length}`,
+			...d.records.map((r) => `取得Revision: ${r.id} / ${display(r.revision)}`),
+			"選択した商品の個別GET結果（同一時点の一括取得ではありません）",
+		];
 	return [
 		`取得範囲: offset ${d.scope.offset} / 件数 ${d.records.length} / limit ${d.scope.limit}`,
 		`collectionRevision: ${display(d.scope.collectionRevision)}`,

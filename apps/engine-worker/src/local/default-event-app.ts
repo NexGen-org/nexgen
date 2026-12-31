@@ -1,5 +1,5 @@
 // Local loopback-only, opt-in same-origin default-browse Event boundary.
-// No production auth, mutation, AI, navigation, continuation or automatic replay.
+// No production auth, mutation, AI, continuation or automatic replay.
 
 import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { Hono } from "hono";
@@ -14,6 +14,14 @@ import {
 	proposalOf,
 	typedEqual,
 } from "../../../../packages/core/src/browse/default-browse.ts";
+import {
+	isListIntent,
+	type Navigation,
+	navigationProposal,
+	type ReadIntent,
+	type ReadProposal,
+	type SelectionScope,
+} from "../../../../packages/core/src/browse/selection.ts";
 import type {
 	DataSchema,
 	IntentDefinition,
@@ -34,8 +42,9 @@ import {
 import type { SurfaceChecks } from "./browse-contracts.ts";
 import { runDefaultBrowse } from "./default-browse-session.ts";
 import type { ErrorMapping, EventChecks } from "./event-contracts.ts";
-import { localListDeclarations } from "./list-policy.ts";
+import { localReadDeclarations } from "./list-policy.ts";
 import type { LocalMockReadSession } from "./mock-read-session.ts";
+import { runSelection } from "./selection-session.ts";
 
 const cookieName = "nexgen_local_owner";
 // Conservative process-wide caps, in addition to the per-owner/per-view contract limits.
@@ -59,17 +68,19 @@ type View = {
 	expiresAt: number;
 	absolute: number;
 	accepted?: {
-		intent: DefaultIntent;
+		intent: ReadIntent;
 		presentationId: string;
 		recordIds: string[];
-		scope: {
-			collectionRevision: string;
-			offset: number;
-			limit: number;
-			hasMore: boolean;
-			continuationAllowed: boolean;
-		};
-		query: {
+		scope:
+			| SelectionScope
+			| {
+					collectionRevision: string;
+					offset: number;
+					limit: number;
+					hasMore: boolean;
+					continuationAllowed: boolean;
+			  };
+		query?: {
 			filters: unknown[];
 			sort: unknown[];
 			pagination: { offset: number; limit: number };
@@ -117,6 +128,12 @@ type ListEvent =
 			type: "intent.update";
 			binding: Active;
 			payload: IntentUpdate;
+	  }
+	| {
+			eventId: string;
+			type: "resource.navigate";
+			binding: Active;
+			payload: Navigation;
 	  };
 
 function ownerCookie(header: string | undefined): string | undefined {
@@ -191,11 +208,11 @@ async function decode(req: Request, deadline: number): Promise<unknown> {
 		void reader.cancel().catch(() => {});
 	}
 }
-function intentProjection(i: DefaultIntent): Proposal {
-	return proposalOf(i);
+function intentProjection(i: ReadIntent): ReadProposal {
+	return isListIntent(i) ? proposalOf(i) : proposalOf(i);
 }
-// Only implemented, permitted same-resource list declarations; labels are plain data.
-function interactionProjection(m: ValidatedManifest, i: DefaultIntent) {
+// Only implemented, permitted same-resource read declarations; labels are plain data.
+function interactionProjection(m: ValidatedManifest, i: ReadIntent) {
 	const r = m.manifest.resources.find((x) => x.id === i.resourceId);
 	requireDomain(r, "OPERATION_NOT_ALLOWED");
 	const schema = m.manifest.schemas[r.schemaId].definition as DataSchema;
@@ -206,7 +223,7 @@ function interactionProjection(m: ValidatedManifest, i: DefaultIntent) {
 			{ dataSchema, semantic: sem.fields[id] },
 		]),
 	);
-	const intents = localListDeclarations(m, r.id).map((d) => {
+	const intents = localReadDeclarations(m, r.id).map((d) => {
 		const def = d.definition as IntentDefinition;
 		return {
 			intentId: d.id,
@@ -221,6 +238,33 @@ function interactionProjection(m: ValidatedManifest, i: DefaultIntent) {
 		"OPERATION_NOT_ALLOWED",
 	);
 	return { domainId: i.domainId, resourceId: i.resourceId, fields, intents };
+}
+function navigationControls(
+	m: ValidatedManifest,
+	i: ReadIntent,
+	visible: readonly string[],
+) {
+	if (!isListIntent(i)) return [];
+	const choices = localReadDeclarations(m, i.resourceId).flatMap((d) => {
+		const def = d.definition as IntentDefinition;
+		const goal = def.goal;
+		if (goal !== "detail" && goal !== "compare") return [];
+		const count = goal === "detail" ? 1 : 2;
+		if (
+			visible.length < count ||
+			(i.requirements.maxItems ?? 50) < count ||
+			!i.constraints.every(
+				(c) =>
+					Object.hasOwn(def.allowedFilters, c.field) &&
+					def.allowedFilters[c.field].includes(c.operator),
+			) ||
+			!i.requirements.sort.every((s) => def.allowedSort.includes(s.field))
+		)
+			return [];
+		return [{ goal, intentId: d.id, label: def.label }];
+	});
+	requireDomain(choices.length <= 32, "EXECUTION_BUDGET_EXCEEDED");
+	return choices;
 }
 function json(body: unknown, status = 200, extra: Record<string, string> = {}) {
 	return new Response(JSON.stringify(body), {
@@ -289,7 +333,11 @@ export function createDefaultEventApp(opts: Options) {
 	};
 	const app = new Hono();
 	app.get("/healthz", () =>
-		json({ status: "ok", environment: "local", phase: "M1-04-list-events" }),
+		json({
+			status: "ok",
+			environment: "local",
+			phase: "M1-04-selection-events",
+		}),
 	);
 	app.post("/v0.1/session", async (c) => {
 		const requestId = randomUUID(),
@@ -359,15 +407,18 @@ export function createDefaultEventApp(opts: Options) {
 			// Strict schema above; only implemented paths may reserve work.
 			const e = raw as ListEvent;
 			if (
-				!["intent.default", "intent.submit", "intent.update"].includes(
-					e.type,
-				) ||
+				![
+					"intent.default",
+					"intent.submit",
+					"intent.update",
+					"resource.navigate",
+				].includes(e.type) ||
 				!["start", "active"].includes(e.binding.kind)
 			)
 				fail("OPERATION_NOT_ALLOWED");
 			const binding = e.binding;
 			let key: string,
-				prior: DefaultIntent | undefined,
+				prior: ReadIntent | undefined,
 				proposal: Proposal | undefined,
 				existing: View | undefined;
 			if (binding.kind === "start") {
@@ -410,11 +461,22 @@ export function createDefaultEventApp(opts: Options) {
 					fail("OPERATION_NOT_ALLOWED");
 			}
 			if (e.type === "intent.update") {
-				if (!prior) return fail("STATE_CONFLICT");
+				if (!prior || !isListIntent(prior))
+					return fail("OPERATION_NOT_ALLOWED");
 				proposal = applyIntentUpdate(prior, e.payload);
 			}
+			if (e.type === "resource.navigate") {
+				if (!prior || !isListIntent(prior) || !existing?.accepted)
+					return fail("OPERATION_NOT_ALLOWED");
+				// Pre-I/O authorization: only current visible IDs, never a historical selection.
+				navigationProposal(prior, existing.accepted.recordIds, e.payload);
+			}
 			const domain =
-				e.type === "intent.default" ? e.payload.domainId : proposal?.domainId;
+				e.type === "intent.default"
+					? e.payload.domainId
+					: e.type === "resource.navigate"
+						? prior?.domainId
+						: proposal?.domainId;
 			if (domain !== "shop.example.com") return fail("OPERATION_NOT_ALLOWED");
 			if (o.window + 60 <= epoch()) {
 				o.window = epoch();
@@ -444,21 +506,36 @@ export function createDefaultEventApp(opts: Options) {
 			o.busy = true;
 			inflight++;
 			const session = await opts.open(domain, deadline);
-			const r = await runDefaultBrowse(
-				session,
-				opts.browse,
-				opts.surface,
-				() => randomUUID(),
-				proposal,
-				e.type === "intent.update" ? prior : undefined,
-			);
+			const r =
+				e.type === "resource.navigate"
+					? await runSelection(
+							session,
+							opts.browse,
+							opts.surface,
+							prior as DefaultIntent,
+							existing?.accepted?.recordIds ?? [],
+							e.payload,
+						)
+					: await runDefaultBrowse(
+							session,
+							opts.browse,
+							opts.surface,
+							() => randomUUID(),
+							proposal,
+							e.type === "intent.update" ? (prior as DefaultIntent) : undefined,
+						);
 			const m = session.context,
 				intent = intentProjection(r.intent),
 				interaction = interactionProjection(m, r.intent);
 			const controls = {
 				recordIds: r.result.records.map((x) => x.id),
-				navigation: [],
-				continuationAllowed: r.result.scope.continuationAllowed,
+				navigation: navigationControls(
+					m,
+					r.intent,
+					r.result.records.map((x) => x.id),
+				),
+				continuationAllowed:
+					r.result.scope.kind === "page" && r.result.scope.continuationAllowed,
 			};
 			const state = {
 				stateRef: view.stateRef,
@@ -492,8 +569,17 @@ export function createDefaultEventApp(opts: Options) {
 						envelope.controls.recordIds,
 						r.result.records.map((x) => x.id),
 					) &&
+					typedEqual(
+						envelope.controls.navigation,
+						navigationControls(
+							m,
+							r.intent,
+							r.result.records.map((x) => x.id),
+						),
+					) &&
 					envelope.controls.continuationAllowed ===
-						r.result.scope.continuationAllowed,
+						(r.result.scope.kind === "page" &&
+							r.result.scope.continuationAllowed),
 				"INTERNAL_ERROR",
 			);
 			requireDomain(
@@ -519,7 +605,9 @@ export function createDefaultEventApp(opts: Options) {
 				presentationId: envelope.presentationId,
 				recordIds: controls.recordIds,
 				scope: r.result.scope,
-				query: r.plan.operations[0].request,
+				...(r.plan.operations[0].type === "resource.query"
+					? { query: r.plan.operations[0].request }
+					: {}),
 			};
 			requireDomain(
 				bytes(accepted).length <= MAX_ACCEPTED_BYTES,

@@ -18,6 +18,7 @@ import resource from "../../../../.contracts/specification/specification/v0.1/re
 	type: "json",
 };
 import { typedEqual } from "../../../../packages/core/src/browse/default-browse.ts";
+import { isList } from "../../../../packages/core/src/browse/selection.ts";
 import {
 	EVENT_BYTES,
 	EVENT_RESPONSE_BYTES,
@@ -29,6 +30,7 @@ import { safePreviewSurface } from "./preview-surface.ts";
 import {
 	type Accepted,
 	type Action,
+	NavigationControls,
 	SearchControls,
 } from "./search-controls.tsx";
 
@@ -156,7 +158,9 @@ export function LiveBrowse() {
 						? { kind: "structured", proposal: action.proposal }
 						: action?.type === "intent.update"
 							? action.update
-							: { kind: "default", domainId: "shop.example.com" },
+							: action?.type === "resource.navigate"
+								? action.navigation
+								: { kind: "default", domainId: "shop.example.com" },
 			};
 			const res = await fetch("/v0.1/events", {
 				method: "POST",
@@ -195,7 +199,9 @@ export function LiveBrowse() {
 				!profileMatches(data.clientProfile) ||
 				!obj(data.intent) ||
 				data.intent.domainId !== "shop.example.com" ||
-				!["browse", "search"].includes(String(data.intent.goal)) ||
+				!["browse", "search", "detail", "compare"].includes(
+					String(data.intent.goal),
+				) ||
 				(!action && data.intent.goal !== "browse") ||
 				!obj(data.state) ||
 				!isOpaqueId(data.state.stateRef) ||
@@ -242,6 +248,39 @@ export function LiveBrowse() {
 				!typedEqual(nextAccepted.intent, action.proposal)
 			)
 				throw new Error("Invalid proposal");
+			if (
+				new Set(nextAccepted.controls.recordIds).size !==
+					nextAccepted.controls.recordIds.length ||
+				(!isList(nextAccepted.intent) &&
+					nextAccepted.controls.navigation.length !== 0) ||
+				nextAccepted.controls.navigation.some(
+					(n) =>
+						!ix.intents.some(
+							(i) =>
+								i.goal === n.goal &&
+								i.intentId === n.intentId &&
+								i.label === n.label,
+						),
+				)
+			)
+				throw new Error("Invalid controls");
+			if (action?.type === "resource.navigate") {
+				const n = action.navigation;
+				const expected = {
+					...action.accepted.intent,
+					goal: n.target,
+					intentId: n.intentId,
+					recordIds: n.recordIds,
+				};
+				if (
+					!typedEqual(expected, nextAccepted.intent) ||
+					!typedEqual(
+						[...n.recordIds].sort(),
+						[...nextAccepted.controls.recordIds].sort(),
+					)
+				)
+					throw new Error("Invalid selection");
+			}
 			if (action?.type === "intent.update") {
 				const expected = structuredClone(action.accepted.intent),
 					change = action.update.change;
@@ -269,7 +308,13 @@ export function LiveBrowse() {
 			if (next.model.surfacesMap.size !== 1) throw new Error("Invalid surface");
 			setProcessor(next);
 			setAccepted(nextAccepted);
-			setStatus("Engineから取得した一覧");
+			setStatus(
+				isList(nextAccepted.intent)
+					? "Engineから取得した一覧"
+					: nextAccepted.intent.goal === "detail"
+						? "Engineから取得した詳細"
+						: "Engineから取得した比較",
+			);
 		} catch {
 			if (current.current === controller) {
 				setProcessor(null);
@@ -299,12 +344,20 @@ export function LiveBrowse() {
 			<button type="button" disabled={busy} onClick={() => void request()}>
 				新しい一覧を取得
 			</button>
-			{accepted && (
-				<SearchControls
-					key={accepted.presentationId}
-					accepted={accepted}
-					send={(a) => void request(a)}
-				/>
+			{accepted && isList(accepted.intent) && (
+				<>
+					{" "}
+					<SearchControls
+						key={accepted.presentationId}
+						accepted={accepted}
+						send={(a) => void request(a)}
+					/>
+					<NavigationControls
+						key={accepted.presentationId}
+						accepted={accepted}
+						send={(a) => void request(a)}
+					/>
+				</>
 			)}
 			{processor &&
 				Array.from(processor.model.surfacesMap.values()).map((surface) => (

@@ -7,6 +7,10 @@ import type {
 	Sort,
 } from "../../../../packages/core/src/browse/default-browse.ts";
 import type {
+	Navigation,
+	ReadProposal,
+} from "../../../../packages/core/src/browse/selection.ts";
+import type {
 	FieldSchema,
 	Semantics,
 } from "../../../../packages/core/src/domain/manifest.ts";
@@ -22,14 +26,23 @@ export type Interaction = {
 	>;
 	intents: {
 		intentId: string;
-		goal: "browse" | "search";
+		goal: ReadProposal["goal"];
 		label: string;
 		filterable: Record<string, string[]>;
 		sortable: string[];
 	}[];
 };
 export type Accepted = {
-	intent: Proposal;
+	intent: ReadProposal;
+	controls: {
+		recordIds: string[];
+		navigation: {
+			goal: "detail" | "compare";
+			intentId: string;
+			label: string;
+		}[];
+		continuationAllowed: boolean;
+	};
 	intentRevision: string;
 	presentationId: string;
 	state: { stateRef: string; revision: string; expiresAt: number };
@@ -37,7 +50,8 @@ export type Accepted = {
 };
 export type Action =
 	| { type: "intent.submit"; proposal: Proposal; accepted: Accepted }
-	| { type: "intent.update"; update: IntentUpdate; accepted: Accepted };
+	| { type: "intent.update"; update: IntentUpdate; accepted: Accepted }
+	| { type: "resource.navigate"; navigation: Navigation; accepted: Accepted };
 const operatorLabels: Record<string, string> = {
 	eq: "等しい",
 	contains: "含む",
@@ -294,6 +308,63 @@ export function SearchControls({
 				並び順を変更（条件を維持）
 			</button>
 			{error && <p role="alert">{error}</p>}
+		</section>
+	);
+}
+
+export function NavigationControls({
+	accepted,
+	send,
+}: {
+	accepted: Accepted;
+	send: (a: Action) => void;
+}) {
+	const [ids, setIds] = useState<string[]>([]);
+	const limit = Math.min(5, accepted.intent.requirements.maxItems ?? 5);
+	if (!accepted.controls.navigation.length) return null;
+	return (
+		<section aria-label="詳細・比較">
+			<h2>詳細・比較</h2>
+			<p>詳細は1件、比較は2〜{limit}件を選択してください。</p>
+			{accepted.controls.recordIds.map((id) => (
+				<label key={id}>
+					<input
+						type="checkbox"
+						checked={ids.includes(id)}
+						disabled={!ids.includes(id) && ids.length >= limit}
+						onChange={(e) =>
+							setIds((old) =>
+								e.target.checked ? [...old, id] : old.filter((x) => x !== id),
+							)
+						}
+					/>
+					{id}{" "}
+				</label>
+			))}
+			{accepted.controls.navigation.map((n) => (
+				<button
+					type="button"
+					key={n.intentId}
+					disabled={
+						n.goal === "detail"
+							? ids.length !== 1
+							: ids.length < 2 || ids.length > limit
+					}
+					onClick={() =>
+						send({
+							type: "resource.navigate",
+							accepted,
+							navigation: {
+								target: n.goal,
+								intentId: n.intentId,
+								recordIds: ids.slice(),
+							},
+						})
+					}
+				>
+					{n.label}を表示
+				</button>
+			))}
 		</section>
 	);
 }

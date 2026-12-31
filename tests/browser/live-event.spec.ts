@@ -121,6 +121,40 @@ test("browser sends fresh default Events through Vite to real Engine and mock", 
 			page.getByText("条件: 商品価格 lte 100000 JPY (一括)", { exact: true }),
 		).toBeVisible();
 		expect(opens).toBe(4);
+		await page
+			.getByRole("checkbox", { name: "record-001", exact: true })
+			.check();
+		await page
+			.getByRole("checkbox", { name: "record-002", exact: true })
+			.check();
+		await page.getByRole("button", { name: "比較を表示" }).click();
+		await expect(status).toHaveText("Engineから取得した比較");
+		await expect(
+			page.getByText("選択範囲: record-001 / record-002 / 件数 2", {
+				exact: true,
+			}),
+		).toBeVisible();
+		expect(
+			(await page.getByTestId("literal-text").allTextContents()).filter((n) =>
+				n.startsWith("商品名:"),
+			),
+		).toEqual(["商品名: Laptop 15", "商品名: Laptop 14"]);
+		await expect(page.getByRole("checkbox")).toHaveCount(0);
+		await button.click();
+		await expect(status).toHaveText("Engineから取得した一覧");
+		await page
+			.getByRole("checkbox", { name: "record-002", exact: true })
+			.check();
+		await page.getByRole("button", { name: "詳細を表示" }).click();
+		await expect(status).toHaveText("Engineから取得した詳細");
+		await expect(
+			page.getByText("商品名: Laptop 15", { exact: true }),
+		).toBeVisible();
+		await expect(
+			page.getByText("商品名: Laptop 14", { exact: true }),
+		).toHaveCount(0);
+		await button.click();
+		await expect(status).toHaveText("Engineから取得した一覧");
 		await page.getByLabel("条件項目").selectOption("price");
 		await page.getByLabel("比較条件").selectOption("lte");
 		await page.getByLabel("条件値").fill("100");
@@ -131,17 +165,17 @@ test("browser sends fresh default Events through Vite to real Engine and mock", 
 		await expect(
 			page.getByText("商品名: Laptop 14", { exact: true }),
 		).toHaveCount(0);
-		expect(opens).toBe(5);
-		expect(activeRefs).toHaveLength(3);
-		expect(new Set(activeRefs).size).toBe(1);
+		expect(opens).toBe(9);
+		expect(activeRefs).toHaveLength(5);
+		expect(new Set(activeRefs).size).toBe(3);
 		failNext = true;
 		await button.click();
 		await expect(status).toHaveText(
 			"一覧を取得できませんでした。新しい一覧の取得を明示的に実行してください。",
 		);
 		await expect(product).toHaveCount(0);
-		expect(opens).toBe(6);
-		expect(new Set(ids).size).toBe(3);
+		expect(opens).toBe(10);
+		expect(new Set(ids).size).toBe(5);
 	} finally {
 		if (server)
 			await new Promise<void>((resolve) => server?.close(() => resolve()));
