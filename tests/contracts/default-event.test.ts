@@ -60,7 +60,20 @@ let child: ChildProcess,
 	url: string,
 	opens = 0,
 	failNext = false;
+let lastSession: LocalMockReadSession;
+const getIds: string[] = [];
+let corruptNextGet = false;
+const originalGet = LocalMockReadSession.prototype.get;
 beforeAll(async () => {
+	LocalMockReadSession.prototype.get = async function (raw) {
+		getIds.push(JSON.parse(new TextDecoder().decode(raw)).id);
+		const out = await originalGet.call(this, raw);
+		if (corruptNextGet) {
+			corruptNextGet = false;
+			return { ...out, data: { ...out.data, price: 120000 } };
+		}
+		return out;
+	};
 	child = spawn(
 		process.execPath,
 		["--experimental-strip-types", "tests/examples/commerce-mock.ts"],
@@ -85,19 +98,20 @@ beforeAll(async () => {
 		mapping,
 		browse,
 		surface,
-		open: (domain, deadline) => {
+		open: async (domain, deadline) => {
 			opens++;
 			if (failNext) {
 				failNext = false;
 				throw new DomainValidationError("MANIFEST_FETCH_FAILED");
 			}
-			return LocalMockReadSession.open(
+			lastSession = await LocalMockReadSession.open(
 				() => registry,
 				domain,
 				port,
 				base,
 				deadline,
 			);
+			return lastSession;
 		},
 	});
 	server = serve({ fetch: app.fetch, hostname: "127.0.0.1", port: 0 });
@@ -111,6 +125,7 @@ beforeAll(async () => {
 	url = `http://127.0.0.1:${a.port}`;
 }, 10000);
 afterAll(async () => {
+	LocalMockReadSession.prototype.get = originalGet;
 	if (server)
 		await new Promise<void>((resolve) => server.close(() => resolve()));
 	if (child && child.exitCode === null)
@@ -193,8 +208,10 @@ describe("actual HTTP default Event ingress with owner and state reservation", (
 		]);
 		expect(
 			out.interaction.intents.map((i: { goal: string }) => i.goal),
-		).toEqual(["browse", "search"]);
-		expect(out.controls.navigation).toEqual([]);
+		).toEqual(["browse", "search", "detail", "compare"]);
+		expect(
+			out.controls.navigation.map((n: { goal: string }) => n.goal),
+		).toEqual(["detail", "compare"]);
 		expect(Object.values(out.surface.createSurface.dataModel.slots)).toContain(
 			"商品名: Workstation",
 		);
@@ -519,5 +536,85 @@ describe("M1-04 structured list and revisioned edits via actual HTTP", () => {
 		expect(
 			Object.values(capped.surface.createSurface.dataModel.slots),
 		).toContain("続き: あり（Domain応答） / 次ページ: 不可 / intent-cap");
+	});
+});
+
+const nav = (
+	out: Parameters<typeof active>[0],
+	target: "detail" | "compare",
+	recordIds: string[],
+) => ({
+	...makeEvent(),
+	type: "resource.navigate",
+	binding: active(out),
+	payload: { target, intentId: target, recordIds },
+});
+describe("M1-04 selection actual HTTP", () => {
+	it("rejects hidden IDs before opening, then fresh ordered GETs with sorted output", async () => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent())),
+			searched = await success(await send(a, submit(first)));
+		const before = opens,
+			reads = getIds.length;
+		await problem(
+			await send(a, nav(searched, "detail", ["record-003"])),
+			"OPERATION_NOT_ALLOWED",
+			403,
+		);
+		expect(opens).toBe(before);
+		const e = nav(searched, "compare", ["record-002", "record-001"]);
+		const out = await success(await send(a, e));
+		expect(getIds.slice(reads)).toEqual(["record-002", "record-001"]);
+		expect(lastSession.reads).toBe(2);
+		expect(out.intent).toEqual({
+			...searched.intent,
+			goal: "compare",
+			intentId: "compare",
+			recordIds: ["record-002", "record-001"],
+		});
+		expect(out.controls.recordIds).toEqual(["record-001", "record-002"]);
+		expect(out.controls.navigation).toEqual([]);
+		expect(out.state.stateRef).toBe(searched.state.stateRef);
+		expect(Object.values(out.surface.createSurface.dataModel.slots)).toContain(
+			"選択範囲: record-002 / record-001 / 件数 2",
+		);
+		await problem(
+			await send(a, nav(out, "detail", ["record-001"])),
+			"OPERATION_NOT_ALLOWED",
+			403,
+		);
+		await problem(await send(a, e), "STATE_CONFLICT", 409);
+		expect(opens).toBe(before + 1);
+	});
+	it("one fresh detail GET, no other product", async () => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent()));
+		const out = await success(
+			await send(a, nav(first, "detail", ["record-002"])),
+		);
+		expect(lastSession.reads).toBe(1);
+		expect(out.controls.recordIds).toEqual(["record-002"]);
+		expect(out.controls.navigation).toEqual([]);
+		expect(Object.values(out.surface.createSurface.dataModel.slots)).toContain(
+			"商品名: Laptop 15",
+		);
+		expect(
+			Object.values(out.surface.createSurface.dataModel.slots),
+		).not.toContain("商品名: Laptop 14");
+	});
+	it("fails fast when first fresh GET violates retained hard price predicate", async () => {
+		const a = await bootstrap(),
+			first = await success(await send(a, makeEvent())),
+			searched = await success(await send(a, submit(first)));
+		const before = getIds.length;
+		corruptNextGet = true;
+		const r = await send(
+			a,
+			nav(searched, "compare", ["record-001", "record-002"]),
+		);
+		expect(r.status).not.toBe(200);
+		expect(await r.json()).not.toHaveProperty("surface");
+		expect(getIds.slice(before)).toEqual(["record-001"]);
+		expect(lastSession.reads).toBe(1);
 	});
 });
