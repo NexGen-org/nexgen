@@ -11,6 +11,7 @@ import type {
 import { deepFreeze, requireDomain } from "../domain/registry.ts";
 import {
 	type QueryResult,
+	type ResourceGet,
 	type ResourceQuery,
 	type ResourceResult,
 	type Scalar,
@@ -19,7 +20,7 @@ import {
 } from "../domain/resource.ts";
 
 export type Sort = ResourceQuery["sort"];
-type Context = {
+export type Context = {
 	registryRevision: string;
 	manifestRevision: string;
 	snapshotDigest: string;
@@ -74,7 +75,7 @@ export type IntentUpdate = {
 type Candidate = {
 	operations: [{ id: string; type: "resource.query"; request: ResourceQuery }];
 };
-type Binding = {
+export type Binding = {
 	specVersion: "0.1.0";
 	executionId: string;
 	planId: string;
@@ -84,7 +85,7 @@ type Binding = {
 	budgetId: string;
 };
 export type BrowsePlan = Binding & Candidate;
-type Scope = {
+export type Scope = {
 	kind: "page";
 	limit: number;
 	offset: 0;
@@ -132,6 +133,8 @@ export interface BrowseValidators {
 	presentation: ValidateFunction<BrowsePresentation>;
 	query: ValidateFunction<ResourceQuery>;
 	queryResult: ValidateFunction<QueryResult>;
+	get: ValidateFunction<ResourceGet>;
+	getResult: ValidateFunction<ResourceResult>;
 }
 export const bytes = (v: unknown) =>
 	new TextEncoder().encode(JSON.stringify(v));
@@ -245,7 +248,14 @@ function listDeclaration(m: ValidatedManifest, p: Proposal) {
 	);
 	return { definition, r };
 }
-export function proposalOf(i: DefaultIntent): Proposal {
+export function proposalOf<
+	T extends DefaultIntent | import("./selection.ts").SelectionIntent,
+>(
+	i: T,
+): Omit<
+	T,
+	"specVersion" | "source" | "revision" | "context" | "unappliedPreferences"
+> {
 	const {
 		specVersion: _s,
 		source: _source,
@@ -263,8 +273,8 @@ export function semanticSignature(field: Semantics["fields"][string]) {
 function validSort(sort: Sort) {
 	return new Set(sort.map((s) => s.field)).size === sort.length;
 }
-function resolveSort(
-	p: Proposal,
+export function resolveSort(
+	p: Pick<Proposal, "requirements" | "preferences">,
 	definition: IntentDefinition,
 	fields: Semantics["fields"],
 ) {
@@ -295,7 +305,10 @@ function resolveSort(
 	};
 }
 // Prove contradictions decidable from finite equality/in/enum sets or integer intervals.
-function consistent(p: Proposal, schema: DataSchema) {
+export function consistent(
+	p: Pick<Proposal, "constraints">,
+	schema: DataSchema,
+) {
 	for (const field of new Set(p.constraints.map((c) => c.field))) {
 		const prop = schema.properties[field],
 			predicates = p.constraints.filter((c) => c.field === field);
@@ -554,7 +567,7 @@ export function validateDefaultPlan(
 	requireDomain(v.plan(plan), "PLAN_INVALID");
 	return deepFreeze(plan);
 }
-function binding(b: Binding): Binding {
+export function binding(b: Binding): Binding {
 	return {
 		specVersion: b.specVersion,
 		executionId: b.executionId,
@@ -638,7 +651,7 @@ export function validateDefaultResult(
 	requireDomain(v.result(result), "RESOURCE_RESULT_INVALID");
 	return deepFreeze(result);
 }
-function fieldOrder(fields: Semantics["fields"]): string[] {
+export function fieldOrder(fields: Semantics["fields"]): string[] {
 	return Object.keys(fields).sort((a, b) => {
 		const x = fields[a].role === "primary-label",
 			y = fields[b].role === "primary-label";
