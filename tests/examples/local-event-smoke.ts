@@ -99,12 +99,45 @@ assert.equal(edit.status, 200);
 const sorted = await edit.json();
 assert.deepEqual(sorted.controls.recordIds, ["record-002", "record-001"]);
 assert.deepEqual(sorted.intent.constraints, proposal.constraints);
+const navigation = (
+	out: typeof result,
+	target: "detail" | "compare",
+	recordIds: string[],
+) =>
+	send({
+		...event,
+		eventId: token(),
+		type: "resource.navigate",
+		binding: active(out),
+		payload: { target, intentId: target, recordIds },
+	});
+const comparison = await navigation(sorted, "compare", [
+	"record-001",
+	"record-002",
+]);
+assert.equal(comparison.status, 200);
+const compared = await comparison.json();
+assert.deepEqual(compared.controls.recordIds, ["record-002", "record-001"]);
+assert.deepEqual(compared.intent.constraints, proposal.constraints);
+assert.deepEqual(compared.controls.navigation, []);
+const fresh = await send({
+	...event,
+	eventId: token(),
+	binding: { kind: "start", viewId: token() },
+});
+assert.equal(fresh.status, 200);
+const detail = await navigation(await fresh.json(), "detail", ["record-002"]);
+assert.equal(detail.status, 200);
+const selected = await detail.json();
+assert.deepEqual(selected.controls.recordIds, ["record-002"]);
 console.log(
 	JSON.stringify({
 		status: "ok",
 		recordIds: result.controls.recordIds,
 		searchRecordIds: filtered.controls.recordIds,
 		sortedRecordIds: sorted.controls.recordIds,
+		comparisonRecordIds: compared.controls.recordIds,
+		detailRecordIds: selected.controls.recordIds,
 		replay: "STATE_CONFLICT",
 	}),
 );
