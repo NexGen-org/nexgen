@@ -7,8 +7,8 @@ import type {
 	ValidatedManifest,
 } from "./manifest.ts";
 import {
-	deepFreeze,
 	DomainValidationError,
+	deepFreeze,
 	type ReadOperation,
 	requireDomain,
 	unique,
@@ -92,6 +92,27 @@ function validScalar(
 		(!f.enum || f.enum.includes(value))
 	);
 }
+/** Offline exact typed predicate validation, independent of network operation. */
+export function validateFilterValues(
+	filters: ResourceQuery["filters"],
+	schema: DataSchema,
+	sem: Semantics,
+) {
+	for (const f of filters) {
+		const prop = own(schema.properties, f.field);
+		requireDomain(
+			prop &&
+				schema.required.includes(f.field) &&
+				own(sem.query.filterable, f.field)?.includes(f.operator),
+			invalid,
+		);
+		const vals = Array.isArray(f.value) ? f.value : [f.value];
+		requireDomain(
+			vals.every((v) => validScalar(v, prop, f.operator === "contains")),
+			invalid,
+		);
+	}
+}
 /** Offline request validation only; cannot grant execution authority. Continuations are denied until state binding exists. */
 export function validateQuery(
 	bytes: Uint8Array,
@@ -107,20 +128,7 @@ export function validateQuery(
 		"resource.query",
 	);
 	requireDomain(q.pagination.offset === 0, "CONTEXT_CHANGED");
-	for (const f of q.filters) {
-		const prop = own(schema.properties, f.field);
-		requireDomain(
-			prop &&
-				schema.required.includes(f.field) &&
-				own(sem.query.filterable, f.field)?.includes(f.operator),
-			invalid,
-		);
-		const vals = Array.isArray(f.value) ? f.value : [f.value];
-		requireDomain(
-			vals.every((v) => validScalar(v, prop, f.operator === "contains")),
-			invalid,
-		);
-	}
+	validateFilterValues(q.filters, schema, sem);
 	requireDomain(
 		unique(q.sort.map((s) => s.field)) &&
 			q.sort.every((s) => sem.query.sortable.includes(s.field)),
@@ -221,7 +229,10 @@ function compare(a: Scalar, b: Scalar): number {
 	}
 	throw new DomainValidationError(resultInvalid);
 }
-function matches(value: Scalar, f: ResourceQuery["filters"][number]): boolean {
+export function matches(
+	value: Scalar,
+	f: ResourceQuery["filters"][number],
+): boolean {
 	if (f.operator === "in")
 		return Array.isArray(f.value) && f.value.includes(value);
 	if (Array.isArray(f.value)) return false;
@@ -246,7 +257,7 @@ function matches(value: Scalar, f: ResourceQuery["filters"][number]): boolean {
 			return false;
 	}
 }
-function compareRows(
+export function compareRows(
 	a: ResourceItem,
 	b: ResourceItem,
 	sort: ResourceQuery["sort"],
